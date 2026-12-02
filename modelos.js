@@ -24,6 +24,13 @@ var Modelos = (function () {
     'I.- Vengo a poner en conocimiento que la demandada canceló la deuda en ejecución. Acompaño Informe de Verificación de Pagos N° {IVP N°}. Se agregue y se tenga presente.',
     'II.- Encontrándose cancelada la deuda en ejecución, solicito el levantamiento de embargo dispuesto en autos y, en caso de que la entidad bancaria haya retenido fondos, solicito la devolución de fondos a la cuenta origen de la demandada.',
     'A tales efectos, presto la conformidad establecida en el artículo 35 de la Ley 5480. Se tenga presente.'];
+  // COMUNICO REGULARIZACION DE LA DEUDA (Carlos, 02/12/2026: "agregar el modelo de regularización de deuda"): el escrito de
+  // LA NUEVA FOURNIER SRL (12911-24), el mismo texto con que el motor comunica las regularizaciones (Ivp.gs, PLANTILLAS_IVP.REGULARIZADA).
+  // Sin levantamiento de embargo: con plan de pagos la deuda no está cancelada.
+  var REGULARIZACION_CUERPO = [
+    'Vengo a poner en conocimiento que la demandada ha regularizado la deuda en ejecución. Acompaño Informe de Verificación de Pagos N° {IVP N°}. Se agregue y se tenga presente.'];
+  var TITULO_CANCELACION = 'COMUNICO CANCELACION DE LA DEUDA. PIDO LEVANTAMIENTO DE EMBARGO Y DEVOLUCION DE FONDOS';
+  var TITULO_REGULARIZACION = 'COMUNICO REGULARIZACION DE LA DEUDA';
   var INFORME_BANCARIO = 'Asimismo, acompaño informe bancario emitido por el Colegio de Abogados de Tucumán. Se agregue y se tenga presente.';
   // OFREZCO PRUEBA (cuadernos de prueba de las excepciones): CUENCA DULCE (A1, documental) y MONTE CASSINO (A2, informativa).
   // El texto de la prueba se copia de la sección PRUEBAS de la contestación de excepciones (Drive o SAE); si no está, va el habitual.
@@ -206,18 +213,20 @@ var Modelos = (function () {
     },
     // "GALVEZ PALERMO MARIA SOLEDAD (7169-25) - COMUNICO ESTADO DE LA DEUDA": a mano, para IVP con pago mínimo o sin pago
     // (el motor ya redacta solo COMUNICO CANCELACIÓN cuando hay IVP generado).
+    // Boletas y saldo salen del último IVP de Gmail y son optativos (Carlos, 02/12/2026): sin boleta o sin saldo se saca la frase;
+    // con varias boletas el texto pasa a "las Boletas de Deuda A y B".
     ESTADO_DEUDA: {
-      nombre: 'COMUNICO ESTADO DE LA DEUDA', claves: 'ivp remanente pago parcial imputacion transferencia boleta deuda planilla calculo saldo',
+      nombre: 'COMUNICO ESTADO DE LA DEUDA', claves: 'ivp remanente pago parcial imputacion transferencia boleta deuda planilla calculo saldo', ivp: true,
       titulo: 'COMUNICO ESTADO DE LA DEUDA',
       presentacion: ', apoderado de la parte actora, a V.S. respetuosamente digo:',
       cuerpo: ESTADO_DEUDA_PARCIAL,
       // Carlos pidió la variante sin pagos (04/11/2026) y la selló el 05/11/2026; en la app se elige y reemplaza el cuerpo.
-      variantes: [{ nombre: 'Con pago parcial', cuerpo: ESTADO_DEUDA_PARCIAL }, { nombre: 'Sin pagos', cuerpo: ESTADO_DEUDA_SIN_PAGOS }],
-      campos: [{ id: 'IVP N°', etiqueta: 'N° del IVP (ej. I 202609577)', tipo: 'texto' },
-               { id: 'BOLETA DE DEUDA', etiqueta: 'Boleta de deuda (ej. BCOT/3053/2025)', tipo: 'texto' },
-               { id: 'SALDO', etiqueta: 'Saldo a cancelar según el IVP', tipo: 'monto' }],
+      variantes: [{ nombre: 'Con pago parcial', cuerpo: ESTADO_DEUDA_PARCIAL }, { nombre: 'Sin pagos', cuerpo: ESTADO_DEUDA_SIN_PAGOS, resultado: 'IMPAGA' }],
+      campos: [{ id: 'IVP N°', etiqueta: 'N° del IVP (ej. I 202609577)', tipo: 'texto', ivp: 'nro' },
+               { id: 'BOLETA DE DEUDA', etiqueta: 'Boleta(s) de deuda (ej. BCOT/3053/2025; varias, separadas por punto y coma)', tipo: 'boletas', opcional: true, ivp: 'boletas' },
+               { id: 'SALDO', etiqueta: 'Saldo a cancelar según el IVP', tipo: 'monto', opcional: true, ivp: 'saldo' }],
       seguimiento: 'COMUNICO ESTADO DE LA DEUDA: SALDO {SALDO}.',
-      adjunto: { etiqueta: 'IVP y planilla de cálculo', archivo: 'IVP Y PLANILLA' }
+      adjunto: { etiqueta: 'IVP y planilla de cálculo', archivo: 'IVP Y PLANILLA', conIvp: 'Planilla de cálculo' }
     },
     // "LOGISTICA LA SERENISIMA S.A. (4191-17) - PIDO EMBARGO POR HONORARIOS". Texto = el sellado el 30/10/2026 en EscritosHon.js (art. 611, no 608).
     EMBARGO_HONORARIOS: {
@@ -323,15 +332,20 @@ var Modelos = (function () {
                { id: 'JUZGADO DE PAZ NUEVO', etiqueta: 'Juzgado de Paz que corresponde (ej. Las Talitas)', tipo: 'texto' }]
     },
     // "FRIAR SA (12123-26) - COMUNICO CANCELACION DE LA DEUDA. PIDO LEVANTAMIENTO DE EMBARGO Y DEVOLUCION DE FONDOS"
+    // Con la variante de REGULARIZACIÓN (02/12/2026); el Nº de IVP sale del último IVP de Gmail y, si es una regularización, se elige sola.
     CANCELACION_LEVANTAMIENTO: {
-      nombre: 'COMUNICO CANCELACION. PIDO LEVANTAMIENTO DE EMBARGO Y DEVOLUCION DE FONDOS', claves: 'cancelacion ivp levantamiento embargo devolucion fondos informe bancario colegio abogados 5480',
-      titulo: 'COMUNICO CANCELACION DE LA DEUDA. PIDO LEVANTAMIENTO DE EMBARGO Y DEVOLUCION DE FONDOS',
+      nombre: 'COMUNICO CANCELACION (PIDO LEVANTAMIENTO DE EMBARGO) O REGULARIZACION DE LA DEUDA', ivp: true,
+      claves: 'cancelacion regularizacion regularizada plan de pagos ivp levantamiento embargo devolucion fondos informe bancario colegio abogados 5480',
+      titulo: TITULO_CANCELACION,
       presentacion: ', apoderado de la parte actora a V.S. respetuosamente digo:',
       cuerpo: CANCELACION_CUERPO,
-      variantes: [{ nombre: 'Sin informe bancario', cuerpo: CANCELACION_CUERPO }, { nombre: 'Con informe bancario', cuerpo: CANCELACION_CUERPO.slice(0, 1).concat(INFORME_BANCARIO, CANCELACION_CUERPO.slice(1)) }],
-      campos: [{ id: 'IVP N°', etiqueta: 'N° del IVP (ej. I 202609058)', tipo: 'texto' }],
-      seguimiento: 'COMUNICO CANCELACION DE LA DEUDA. PIDO LEVANTAMIENTO DE EMBARGO Y DEVOLUCION DE FONDOS. IVP {IVP N°}.',
-      adjunto: { etiqueta: 'IVP e informe bancario (Colegio de Abogados)', archivo: 'IVP E INFORME BANCARIO' }
+      variantes: [{ nombre: 'Cancelación · sin informe bancario', cuerpo: CANCELACION_CUERPO, titulo: TITULO_CANCELACION },
+                  { nombre: 'Cancelación · con informe bancario', cuerpo: CANCELACION_CUERPO.slice(0, 1).concat(INFORME_BANCARIO, CANCELACION_CUERPO.slice(1)), titulo: TITULO_CANCELACION },
+                  { nombre: 'Regularización (plan de pagos: sin levantamiento)', cuerpo: REGULARIZACION_CUERPO, titulo: TITULO_REGULARIZACION,
+                    seguimiento: TITULO_REGULARIZACION + '. IVP {IVP N°}.', resultado: 'REGULARIZADA' }],
+      campos: [{ id: 'IVP N°', etiqueta: 'N° del IVP (ej. I 202609058)', tipo: 'texto', ivp: 'nro' }],
+      seguimiento: TITULO_CANCELACION + '. IVP {IVP N°}.',
+      adjunto: { etiqueta: 'IVP e informe bancario (Colegio de Abogados)', archivo: 'IVP E INFORME BANCARIO', conIvp: 'Informe bancario (Colegio de Abogados)' }
     },
     // "PITA JORGE HORACIO (14302-24) - SOLICITO SE LIBRE OFICIO A LA CNE": etiqueta pedida por Carlos; se encuentra por CNE,
     // Cámara Nacional Electoral o Juzgado Electoral.
@@ -606,9 +620,10 @@ var Modelos = (function () {
     var ag = {};
     Object.keys(AGREGADOS).forEach(function (k) { ag[k] = AGREGADOS[k]; });
     return { id: id, nombre: m.nombre, titulo: m.titulo, cuerpo: m.cuerpo.slice(), arca: !!m.arca, adjunto: m.adjunto || null, requisitos: (m.requisitos || []).slice(),
-             variantes: (m.variantes || []).map(function (v) { return { nombre: v.nombre, cuerpo: v.cuerpo.slice() }; }),
-             campos: (m.campos || []).map(function (c) { return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, auto: c.auto || '', defecto: c.defecto || '', opciones: (c.opciones || []).slice() }; }),
-             prueba: m.prueba || '', edictos: !!m.edictos, transferencia: !!m.transferencia, generico: !!m.generico, agregados: ag };
+             variantes: (m.variantes || []).map(function (v) { return { nombre: v.nombre, cuerpo: v.cuerpo.slice(), titulo: v.titulo || '' }; }),
+             campos: (m.campos || []).map(function (c) { return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, auto: c.auto || '', defecto: c.defecto || '', opciones: (c.opciones || []).slice(),
+                                                                  opcional: !!c.opcional, ivp: c.ivp || '' }; }),
+             prueba: m.prueba || '', edictos: !!m.edictos, transferencia: !!m.transferencia, generico: !!m.generico, ivp: !!m.ivp, variante: 0, agregados: ag };
   }
 
   /** Valor automático de un campo (auto = { demandado, cuit, importe, hoy } del juicio). */
@@ -635,11 +650,12 @@ var Modelos = (function () {
 
   /** Completa los datos entre llaves; devuelve { error } o { valores } (ya con formato: "$15.500", "05/03/2026"). */
   function completarCampos(m, dados, auto, texto) {
-    var v = {}, n = {};
+    var v = {}, n = {}, q = {};
     var campos = m.campos || [];
     for (var i = 0; i < campos.length; i++) {
       var c = campos[i], nombre = c.etiqueta.replace(/ \(.*\)$/, ''), crudo = c.tipo === 'sistema' ? valorAuto(c, auto) : limpio(dados[c.id]) || valorAuto(c, auto);
       if (texto != null && (!m.calcular || c.tipo === 'sistema') && texto.indexOf('{' + c.id + '}') < 0) continue;   // el dato ya no está en el texto
+      if (!crudo && c.opcional) { v[c.id] = ''; q[c.id] = 0; continue; }   // optativo: se saca del texto (ajustarOpcionales)
       if (!crudo && c.tipo === 'sistema') return { error: 'Falta la cuenta actualizada de la DGR en el sistema: no se puede generar este escrito hasta cargarla.' };
       if (!crudo) return { error: 'Falta completar: ' + nombre + '.' };
       if (c.tipo === 'monto') {
@@ -656,6 +672,9 @@ var Modelos = (function () {
       } else if (c.tipo === 'cbu') {
         v[c.id] = crudo.replace(/\D/g, '');
         if (!cbuValido(v[c.id])) return { error: nombre + ': el CBU tiene que tener 22 números y sus dígitos verificadores no coinciden.' };
+      } else if (c.tipo === 'boletas') {
+        var l = listaBoletas(crudo);
+        q[c.id] = l.length; v[c.id] = unirLista(l);
       } else if (c.tipo === 'numero') {
         v[c.id] = crudo.replace(/[\s.]/g, '');
         if (!/^\d[\d\/-]*$/.test(v[c.id])) return { error: nombre + ': tiene que ser un número.' };
@@ -666,7 +685,36 @@ var Modelos = (function () {
       if (calc.error) return { error: calc.error };
       Object.keys(calc).forEach(function (k) { v[k] = calc[k]; });
     }
-    return { valores: v };
+    return { valores: v, cantidades: q };
+  }
+
+  // Boletas de deuda: "BTE/3884/2025; BTE/3887/2025" → ['BTE/3884/2025', 'BTE/3887/2025'] (en el texto: "A, B y C").
+  function listaBoletas(x) {
+    x = limpio(x);
+    if (!x) return [];
+    var cod = x.match(/[A-Z]{2,5}\s*\/\s*\d+\s*\/\s*\d{4}/gi);
+    var l = cod ? cod.map(function (b) { return b.replace(/\s+/g, '').toUpperCase(); }) : x.split(/\s*(?:;|,|\sy\s)\s*/).map(limpio).filter(Boolean);
+    return l.filter(function (b, i) { return l.indexOf(b) === i; });
+  }
+  function unirLista(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1]; }
+  function escRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  /**
+   * "la Boleta de Deuda {…}" en singular o plural según cuántas son; si un dato optativo quedó vacío, se saca la frase que lo nombra
+   * ("por la Boleta de Deuda {…}", "de {SALDO}", "y asciende a la suma de {SALDO}"). Lo que no se pueda sacar solo queda como error.
+   */
+  function ajustarOpcionales(texto, m, valores, cantidades) {
+    (m.campos || []).forEach(function (c) {
+      var k = '\\{' + escRe(c.id) + '\\}';
+      if (c.tipo === 'boletas') {
+        var n = cantidades[c.id] || 0;
+        if (!n) texto = texto.replace(new RegExp('\\s+(?:por|a)\\s+la\\s+Boleta\\s+de\\s+Deuda\\s+' + k, 'gi'), '');
+        else if (n > 1) texto = texto.replace(new RegExp('\\b([Ll])a\\s+Boleta\\s+de\\s+Deuda\\s+' + k, 'g'), function (t, l) { return l + 'as Boletas de Deuda {' + c.id + '}'; });
+      } else if (c.opcional && valores[c.id] === '') {
+        texto = texto.replace(new RegExp('\\s+y\\s+asciende\\s+a\\s+la\\s+suma\\s+de\\s+' + k, 'gi'), '').replace(new RegExp('\\s+de\\s+' + k, 'gi'), '');
+      }
+    });
+    return texto;
   }
 
   function rellenar(texto, v) { return texto.replace(LLAVE, function (todo, k) { return Object.prototype.hasOwnProperty.call(v, k) ? v[k] : todo; }); }
@@ -694,7 +742,14 @@ var Modelos = (function () {
 
     var c = completarCampos(m, ed.campos || {}, ed.auto, titulo + ' ' + cuerpo.join(' '));
     if (c.error) return { ok: false, error: c.error };
-    var tituloModelo = titulo === m.titulo;
+    // Título de una variante (p. ej. REGULARIZACIÓN): cuenta como el del modelo y lleva su propio SEGUIMIENTO.
+    var deVariante = (m.variantes || []).filter(function (v) { return v.titulo && v.titulo === titulo; })[0];
+    var tituloModelo = titulo === m.titulo || !!deVariante;
+    var segModelo = deVariante && deVariante.seguimiento || m.seguimiento;
+    titulo = ajustarOpcionales(titulo, m, c.valores, c.cantidades);
+    cuerpo = cuerpo.map(function (p) { return ajustarOpcionales(p, m, c.valores, c.cantidades); });
+    var quedo = (m.campos || []).filter(function (x) { return c.valores[x.id] === '' && (titulo + ' ' + cuerpo.join(' ')).indexOf('{' + x.id + '}') >= 0; })[0];
+    if (quedo) return { ok: false, error: 'Falta completar: ' + quedo.etiqueta.replace(/ \(.*\)$/, '') + ' (o sacalo del texto).' };
     titulo = rellenar(titulo, c.valores);
     cuerpo = cuerpo.map(function (p) { return rellenar(p, c.valores); });
     var resto = (titulo + ' ' + cuerpo.join(' ')).match(LLAVE);
@@ -707,12 +762,14 @@ var Modelos = (function () {
     if (cuaderno && !/^[A-Z]\d{1,2}$/.test(cuaderno)) return { ok: false, error: 'El cuaderno de prueba va como A1, A2…' };
     var subidos = (ed.archivos || []).length;
     var edictosAuto = !!(m.edictos && ed.edictos && ed.edictos.primero);   // los del Boletín Oficial cuentan como lo subido
-    if (m.adjunto && !m.adjunto.opcional && !subidos && !edictosAuto) return { ok: false, error: 'Falta subir el archivo: ' + m.adjunto.etiqueta.toLowerCase() + '.' };
+    var ivpAuto = !!(m.ivp && ed.ivpPdf);   // el PDF del IVP que encontró el sistema cuenta como lo subido
+    if (m.adjunto && !m.adjunto.opcional && !subidos && !edictosAuto && !ivpAuto) return { ok: false, error: 'Falta subir el archivo: ' + m.adjunto.etiqueta.toLowerCase() + '.' };
     if (subidos > MAX_ARCHIVOS) return { ok: false, error: 'Son muchos archivos (máximo ' + MAX_ARCHIVOS + ').' };
     var sinPunto = titulo.replace(/[\s.\-–]+$/, '');
     if (m.generico && titulo === GENERICO_TITULO) sinPunto = 'ESCRITO';   // nombre del archivo y SEGUIMIENTO hasta que lo complete
     // Seguimiento propio del modelo (p. ej. con el saldo) solo si el título quedó como en el modelo.
-    var seguimiento = m.seguimiento && tituloModelo ? rellenar(m.seguimiento, c.valores) : sinPunto + '.';
+    var segVacio = segModelo && (m.campos || []).some(function (x) { return x.opcional && c.valores[x.id] === '' && segModelo.indexOf('{' + x.id + '}') >= 0; });   // optativo sin dato
+    var seguimiento = segModelo && tituloModelo && !segVacio ? rellenar(segModelo, c.valores) : sinPunto + '.';
     if (/\{[^{}]+\}/.test(seguimiento)) seguimiento = sinPunto + '.';   // un dato del seguimiento quedó afuera del texto
     if (m.generico && titulo === GENERICO_TITULO) seguimiento = 'PRESENTO ESCRITO.';   // al "Rehacer el PDF" se toma el título que escribió
     return {
@@ -764,6 +821,27 @@ var Modelos = (function () {
     return r;
   }
 
+  /** Variante que corresponde al resultado del IVP (REGULARIZADA → regularización; IMPAGA → sin pagos); si ninguna, la primera. */
+  function varianteIvp(id, resultado) {
+    var v = (MODELOS[id] && MODELOS[id].variantes) || [];
+    for (var i = 0; i < v.length; i++) if (v[i].resultado && v[i].resultado === resultado) return i;
+    return 0;
+  }
+
+  /**
+   * Datos del IVP (Reglas.datosIvp + Nº) puestos en los campos del modelo: { 'IVP N°': 'I 2026…', 'BOLETA DE DEUDA': 'A; B', SALDO: '1.234,56' }.
+   * Para el estado de la deuda van las boletas que siguen debiendo (si el IVP las distingue).
+   */
+  function conIvp(id, ivp) {
+    var r = {};
+    ((MODELOS[id] && MODELOS[id].campos) || []).forEach(function (c) {
+      if (c.ivp === 'nro' && ivp.nro) r[c.id] = 'I ' + String(ivp.nro).replace(/^I\s*/i, '');
+      if (c.ivp === 'boletas' && (ivp.conSaldo || ivp.boletas || []).length) r[c.id] = (ivp.conSaldo || ivp.boletas).join('; ');
+      if (c.ivp === 'saldo' && ivp.saldo) r[c.id] = ivp.saldo;
+    });
+    return r;
+  }
+
   /**
    * Columna ADJUNTO de la hoja ESCRITOS: ids de Drive a unir detrás del escrito, separados por coma;
    * "ARCA" = además va la constancia de ARCA del mes. Vacía = solo ARCA (los pedidos de sentencia de siempre).
@@ -780,7 +858,7 @@ var Modelos = (function () {
            lista: lista, buscar: buscar, paraApp: paraApp, valorAuto: valorAuto, encabezado: encabezado, armar: armar,
            pruebaOfrecida: pruebaOfrecida, cuerpoPrueba: cuerpoPrueba,
            CUADERNOS: CUADERNOS, pesos: pesos, monto: monto, fecha: fecha, columnaAdjunto: columnaAdjunto, leerAdjunto: leerAdjunto,
-           cbuValido: cbuValido, leerInformeBancario: leerInformeBancario,
+           cbuValido: cbuValido, leerInformeBancario: leerInformeBancario, listaBoletas: listaBoletas, varianteIvp: varianteIvp, conIvp: conIvp,
            GENERICO_TITULO: GENERICO_TITULO, GENERICO_CUERPO: GENERICO_CUERPO, AVISO_GENERICO: AVISO_GENERICO };
 })();
 

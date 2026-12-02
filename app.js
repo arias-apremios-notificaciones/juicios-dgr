@@ -3253,7 +3253,8 @@
     if (!manual.previa) {
       var buscando = manual.tipo === 'COMUNICO_IVP' ? 'Buscando el IVP en Gmail y consultando el SAE…'
                    : esModelo(manual.tipo) && Modelos.MODELOS[manual.tipo].prueba ? 'Consultando el SAE y buscando la prueba en la contestación de excepciones…'
-                   : esModelo(manual.tipo) && Modelos.MODELOS[manual.tipo].edictos ? 'Consultando el SAE y buscando los edictos en el Boletín Oficial…' : 'Consultando el SAE…';
+                   : esModelo(manual.tipo) && Modelos.MODELOS[manual.tipo].edictos ? 'Consultando el SAE y buscando los edictos en el Boletín Oficial…'
+                   : esModelo(manual.tipo) && Modelos.MODELOS[manual.tipo].ivp ? 'Consultando el SAE y leyendo el último IVP de Gmail…' : 'Consultando el SAE…';
       caja.appendChild(h('div', { class: 'cargando-txt', text: buscando })); return;
     }
 
@@ -3299,6 +3300,11 @@
       campos.forEach(function (c) { iniciales[c.id] = Modelos.valorAuto(c, auto); });
       if (m.prueba && manual.cuaderno) iniciales.CUADERNO = manual.cuaderno;   // el elegido junto al expediente
       manual.ed = { titulo: m.titulo, cuerpo: m.cuerpo.join('\n\n'), arca: !!m.arca, archivos: [], campos: iniciales, requisitos: [] };
+      // Variante que corresponde al IVP (p. ej. regularización, sin pagos): la elige el servidor.
+      var v0 = (m.variantes || [])[m.variante || 0];
+      if (m.variante && v0) { manual.ed.variante = m.variante; manual.ed.cuerpo = v0.cuerpo.join('\n\n'); if (v0.titulo) manual.ed.titulo = v0.titulo; }
+      manual.ed.ivpPdf = p.ivp && p.ivp.encontrado ? p.ivp.pdf : '';
+      manual.ed.unirIvp = !!manual.ed.ivpPdf;
       var g0 = p.edictos && p.edictos.grupos[p.edictos.elegido];
       manual.ed.grupoEdicto = g0 ? p.edictos.elegido : -1;
       manual.ed.edictos = g0 ? { primero: g0.primero.id, ultimo: g0.ultimo.id } : null;
@@ -3307,7 +3313,7 @@
     var requisitos = m.requisitos || [];
     // Cómo queda con los datos completados (o qué falta), con las mismas reglas que usa el servidor.
     var armado = function (conArchivos) {
-      return Modelos.armar(manual.tipo, { titulo: ed.titulo, cuerpo: ed.cuerpo, arca: ed.arca, campos: ed.campos, edictos: ed.edictos, cierre: ed.cierre, cuaderno: manual.cuaderno,
+      return Modelos.armar(manual.tipo, { titulo: ed.titulo, cuerpo: ed.cuerpo, arca: ed.arca, campos: ed.campos, edictos: ed.edictos, cierre: ed.cierre, cuaderno: manual.cuaderno, ivpPdf: ed.unirIvp ? ed.ivpPdf : '',
                                           archivos: conArchivos ? ed.archivos : (m.adjunto ? [1] : []), auto: { demandado: f.d, cuit: f.c, importe: f.i, cuentaDgr: estado.cuentaDgr } });
     };
     var vista = h('div', { class: 'vista-modelo', 'aria-live': 'polite' });
@@ -3332,6 +3338,7 @@
       : h('div', { class: 'alerta', text: 'No encontré la prueba ofrecida en la contestación de excepciones (ni en el Drive ni en el SAE)' +
           (p.prueba.error ? ' — ' + p.prueba.error : '') + '. Quedó el texto habitual: revisalo y completalo.' }));
     if (p.edictos) caja.appendChild(panelEdictos(p.edictos, ed));
+    if (p.ivp) caja.appendChild(panelIvpModelo(p.ivp, ed, m));
 
     var titulo = h('textarea', { id: 'mod-titulo', class: 'campo-form', rows: '2' });   // en el teléfono el título largo no entra en un renglón
     titulo.value = ed.titulo;
@@ -3369,9 +3376,10 @@
       }
       var inp = h('input', { id: 'mod-campo-' + i, class: 'campo-form', autocomplete: 'off', value: ed.campos[c.id] || '',
                              inputmode: c.tipo === 'monto' ? 'decimal' : c.tipo === 'cuit' || c.tipo === 'anio' ? 'numeric' : null,
-                             placeholder: c.tipo === 'fecha' ? 'dd/mm/aaaa' : c.tipo === 'monto' ? 'Ej. 15.500 o 85.870,33' : c.tipo === 'anio' ? 'Ej. 2020' : '' });
+                             placeholder: c.tipo === 'fecha' ? 'dd/mm/aaaa' : c.tipo === 'monto' ? 'Ej. 15.500 o 85.870,33' : c.tipo === 'anio' ? 'Ej. 2020'
+                                        : c.tipo === 'boletas' ? 'Ej. BTE/3884/2025; BTE/3887/2025' : '' });
       inp.addEventListener('input', function () { ed.campos[c.id] = inp.value; actualizarVista(); });
-      datos.push(h('label', { class: 'etiqueta', for: 'mod-campo-' + i, text: c.etiqueta + ' → {' + c.id + '}' }), inp);
+      datos.push(h('label', { class: 'etiqueta', for: 'mod-campo-' + i, text: c.etiqueta + ' → {' + c.id + '}' + (c.opcional ? ' · optativo: si lo dejás vacío, se saca del texto' : '') }), inp);
     });
     arca.addEventListener('change', function () { ed.arca = arca.checked; });
 
@@ -3385,6 +3393,8 @@
         if (ed.cuerpo.trim() !== antes.trim() && !confirm('Cambiaste el cuerpo. ¿Reemplazarlo por la variante "' + variantes[i].nombre + '"?')) {
           elegirVariante.value = String(ed.variante || 0); return;
         }
+        var tAntes = variantes[ed.variante || 0].titulo || m.titulo;   // el título cambia con la variante (cancelación / regularización) si no lo tocaste
+        if (variantes[i].titulo && ed.titulo.trim() === tAntes) ed.titulo = variantes[i].titulo;
         ed.variante = i; ed.cuerpo = variantes[i].cuerpo.join('\n\n'); pintarEleccion();
       });
     }
@@ -3411,13 +3421,15 @@
         if (m.transferencia && nuevos.length) leerInformeBancario(nuevos[0], ed, f);   // los datos de la cuenta judicial salen del informe
         pintarEleccion();
       });
+      var conIvp = ed.unirIvp && ed.ivpPdf && m.adjunto.conIvp;   // el IVP ya va solo: se sube lo demás (planilla, informe bancario)
       subir = h('div', { class: 'campo-rh' },
-        h('label', { class: 'etiqueta', for: 'mod-archivo', text: m.adjunto.etiqueta + (m.adjunto.opcional ? ' (optativo: si lo subís, se une detrás del escrito en un solo PDF; PDF o fotos)' : ' (se une detrás del escrito: PDF o fotos)') }), elegir,
+        h('label', { class: 'etiqueta', for: 'mod-archivo', text: conIvp ? m.adjunto.conIvp + ' (optativo: va detrás del IVP en el mismo PDF; PDF o fotos)'
+                                                                          : m.adjunto.etiqueta + (m.adjunto.opcional ? ' (optativo: si lo subís, se une detrás del escrito en un solo PDF; PDF o fotos)' : ' (se une detrás del escrito: PDF o fotos)') }), elegir,
         ed.archivos.map(function (a, i) {
           return h('div', { class: 'meta' }, '📎 ' + a.name + ' · ' + (a.size / 1048576).toFixed(1) + ' MB ',
             h('button', { class: 'btn chico', type: 'button', 'aria-label': 'Quitar ' + a.name, onclick: function () { ed.archivos.splice(i, 1); pintarEleccion(); } }, 'Quitar'));
         }),
-        ed.archivos.length || m.adjunto.opcional ? null
+        ed.archivos.length || m.adjunto.opcional || conIvp ? null
           : ed.edictos ? h('div', { class: 'ayuda chica', text: 'No hace falta: van los edictos del Boletín Oficial (si subís archivos, van esos en su lugar).' })
           : h('div', { class: 'ayuda chica', text: 'Falta subir el archivo.' }));
     }
@@ -3465,12 +3477,15 @@
       manual.generando = true; pintarEleccion();
       Promise.all(ed.archivos.map(prepararArchivo)).then(function (archivos) {
         return apiPost({ a: 'generar', tipo: manual.tipo, e: f.e, forzar: !!p.pendiente, titulo: ed.titulo, cuerpo: parrafos, arca: ed.arca, campos: ed.campos, archivos: archivos,
-                         edictos: archivos.length ? null : ed.edictos, cierre: m.generico ? !!ed.cierre : undefined, cuaderno: manual.cuaderno || '' });
+                         edictos: archivos.length ? null : ed.edictos, cierre: m.generico ? !!ed.cierre : undefined, cuaderno: manual.cuaderno || '',
+                         ivpPdf: ed.unirIvp ? ed.ivpPdf : '' });
       }).then(function (r) {
         manual.generando = false;
         r.sinArca = !ed.arca && !ed.archivos.length;
         r.faltaTexto = !!control.aviso;
-        r.anexo = [ed.archivos.length ? m.adjunto.etiqueta.toLowerCase() : r.edictos ? 'los edictos del Boletín Oficial' : '', ed.arca ? 'la constancia de ARCA' : ''].filter(Boolean).join(' y ');
+        var conIvpPdf = ed.unirIvp && ed.ivpPdf;
+        r.anexo = [conIvpPdf ? 'el IVP' : '', ed.archivos.length ? (conIvpPdf && m.adjunto.conIvp ? m.adjunto.conIvp : m.adjunto.etiqueta).toLowerCase() : r.edictos ? 'los edictos del Boletín Oficial' : '',
+                   ed.arca ? 'la constancia de ARCA' : ''].filter(Boolean).join(' y ');
         manual.resultado = r; manual.ed = null; pintarEleccion();
         firmar.datos = null; contarFirmar(Number($('cuenta-firmar').textContent || 0) + 1);
         if (r.arca) esperarArca(r, 0);
@@ -3484,6 +3499,25 @@
    * SOLICITO TRANSFERENCIA A LA CUENTA DE DGR (pedido de Carlos, 18/11/2026): lo que dice el SAE (sentencia, embargos),
    * la cuenta de la DGR del sistema y lo leído del informe bancario (cuenta judicial, CBU, sucursal y saldo).
    */
+  /** COMUNICO ESTADO DE LA DEUDA / CANCELACIÓN O REGULARIZACIÓN: qué se tomó del último IVP de Gmail (02/12/2026). */
+  function panelIvpModelo(ivp, ed, m) {
+    if (!ivp.encontrado) return h('div', { class: 'alerta', text: ivp.error });
+    var unir = h('input', { type: 'checkbox', checked: !!ed.unirIvp });
+    unir.addEventListener('change', function () { ed.unirIvp = unir.checked; pintarEleccion(); });
+    var est = (ivp.estados || []).filter(function (x) { return x.estado; });
+    var v = (m.variantes || [])[ed.variante || 0];
+    return h('div', { class: 'panel caja-ok' },
+      h('b', { text: 'Datos tomados del IVP I ' + ivp.nro + (ivp.fecha ? ' del ' + ivp.fecha : '') }),
+      h('span', { class: 'ayuda chica', text: ' · recibido el ' + ivp.recibido + (ivp.modificacion ? ' · MODIFICACIÓN' : '') }),
+      h('div', { text: ivp.motivo || ivp.resultado }),
+      est.length ? h('div', { class: 'ayuda chica', text: est.map(function (x) { return x.boleta + ': ' + x.estado; }).join(' · ') }) : null,
+      h('div', { class: 'ayuda chica', text: 'Nº' + ((ivp.boletas || []).length ? ', boletas' : '') + (ivp.saldo ? ', saldo ($ ' + ivp.saldo + ')' : '') +
+        ' ya están en los datos de abajo' + (v ? ' y quedó la variante "' + v.nombre + '"' : '') + ': revisalos.' + (ivp.saldo ? '' : ' El IVP no dice el saldo: escribilo de la planilla o dejalo vacío y se saca del texto.') }),
+      (ivp.avisos || []).map(function (a) { return h('div', { class: 'alerta', text: a }); }),
+      h('div', null, h('a', { href: ivp.url, target: '_blank', rel: 'noopener', text: 'Ver el IVP ↗' })),
+      h('label', { class: 'check-hon' }, unir, ' Unir el PDF del IVP detrás del escrito (no hace falta subirlo)'));
+  }
+
   function panelTransferencia(t, ed, f) {
     var filas = [];
     filas.push(t.sentencia ? h('div', { class: 'ayuda chica', style: 'color:inherit', text: '✓ Sentencia de trance y remate en el SAE: ' + t.fechaSentencia + (t.detalleSentencia ? ' (' + t.detalleSentencia.replace(/^[\d/]+ · /, '') + ')' : '') })
