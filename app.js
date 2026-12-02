@@ -901,7 +901,7 @@
 
   function seccionSentencia(cont, d, lista) {
     var info = d.enCurso ? 'Analizando la cartera…' + (d.quedan ? ' quedan ' + d.quedan + ' juicios' : '')
-                         : (d.ultimaCorrida ? 'Último análisis: ' + new Date(d.ultimaCorrida).toLocaleDateString('es-AR') + ' · se repite todos los domingos' : 'Todavía no se analizó la cartera');
+                         : (d.ultimaCorrida ? 'Último análisis: ' + new Date(d.ultimaCorrida).toLocaleDateString('es-AR') + ' · se repite los domingos y los miércoles' : 'Todavía no se analizó la cartera');
     var btnAnalizar = h('button', { class: 'btn', type: 'button', disabled: d.enCurso }, d.enCurso ? 'Analizando…' : 'Analizar ahora');
     btnAnalizar.addEventListener('click', function () {
       btnAnalizar.disabled = true;
@@ -909,7 +909,7 @@
         .catch(function (e) { btnAnalizar.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
     });
     cont.appendChild(h('div', { class: 'panel' }, h('div', { class: 'fila-panel' },
-      h('div', null, h('h2', { text: 'Pedidos de sentencia (todos los domingos)' }), h('div', { class: 'ayuda chica', text: info })),
+      h('div', null, h('h2', { text: 'Pedidos de sentencia (domingos y miércoles)' }), h('div', { class: 'ayuda chica', text: info })),
       btnAnalizar),
       h('div', { class: 'ayuda chica' }, h('a', { href: d.carpeta, target: '_blank', rel: 'noopener', text: 'Abrir la carpeta de escritos ↗' }))));
 

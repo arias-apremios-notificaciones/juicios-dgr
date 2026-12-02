@@ -177,7 +177,7 @@ var Ayuda = (function () {
 
   agregar('firmar', 'firmar', [
     { id: 'f-que', pregunta: '¿Qué hay en Para firmar?', claves: 'para firmar tarjetas pendientes escritos',
-      texto: ['Tres tarjetas: "Pedidos de sentencia" (los arma el motor los domingos), "Cancelaciones (IVP)" (los arma al llegar un IVP a Gmail) y "Honorarios y otros" (los de la pestaña Honorarios y los modelos de Escritos). Cada una dice cuántos hay para firmar.'] },
+      texto: ['Tres tarjetas: "Pedidos de sentencia" (los arma el motor los domingos y los miércoles), "Cancelaciones (IVP)" (los arma al llegar un IVP a Gmail) y "Honorarios y otros" (los de la pestaña Honorarios y los modelos de Escritos). Cada una dice cuántos hay para firmar.'] },
     { id: 'f-flujo', pregunta: '¿Cómo firmo y presento los escritos?', claves: 'firmar presentar subir sae pasos flujo',
       pasos: ['Abrí la tarjeta y revisá cada escrito ("Abrir PDF", "Ver juicio").', 'Tildá los que vas a firmar e imprimilos con "Imprimir juntos" (o abrí cada PDF).', 'Firmalos y subilos al SAE (eso lo hacés vos).', 'Tildalos y tocá "Marcar como presentados": se anota en el MAESTRO con la fecha de hoy.'],
       nota: 'Al abrir una tarjeta se destilda todo, para no marcar algo que no está en pantalla.' },
@@ -200,8 +200,9 @@ var Ayuda = (function () {
     { id: 'f-chips', pregunta: '¿Qué significan "📎 con IVP", "sin ARCA" y los otros chips?', claves: 'chip adjunto arca ivp uniendo sin adjuntos falta',
       texto: ['"📎 con IVP / con ARCA / con adjunto": el adjunto ya está unido al PDF del escrito. "sin adjuntos": va solo. "sin ARCA" (en rojo): necesita la constancia de ARCA del mes y todavía no está. "uniendo…": se está uniendo el adjunto.',
               '"Al presentar: ESTADO → X" avisa qué estado se pone en el MAESTRO al marcarlo presentado.'] },
-    { id: 'f-motor', pregunta: '¿Cómo decide el motor los pedidos de sentencia?', claves: 'motor analisis domingo pedir reiterar esperar revision automatico',
-      texto: ['Todos los domingos (o lunes/martes si el domingo no corrió) revisa en el SAE los juicios en DEMANDA, INTIMACION, AUTOS P/RESOLVER y PLANILLA FISCAL. Pide sentencia si la intimación está diligenciada con 6 días hábiles y sin excepciones, o si está en despacho sin pedido previo. Reitera si pasaron 15 días o más del último pedido sin sentencia. Espera si el plazo corre o el pedido es reciente.',
+    { id: 'f-motor', pregunta: '¿Cómo decide el motor los pedidos de sentencia?', claves: 'motor analisis domingo miercoles jueves pedir reiterar esperar revision automatico todos los años',
+      texto: ['Los domingos (escritos para el lunes) y los miércoles (para firmar el jueves) revisa en el SAE los juicios de todos los años en DEMANDA, INTIMACION, AUTOS P/RESOLVER y PLANILLA FISCAL, del año más nuevo al más viejo. Si un día no corrió, lo hace en los dos días siguientes. Los que no firmaste quedan en Para firmar y se acumulan: no se generan de nuevo.',
+              'Pide sentencia si la intimación está diligenciada con 6 días hábiles y sin excepciones, o si está en despacho sin pedido previo. Reitera si pasaron 15 días o más del último pedido sin sentencia. Espera si el plazo corre o el pedido es reciente.',
               'Lo dudoso (excepciones, recurso, escrito de un tercero, cancelación, edictos, intimación probablemente negativa, etc.) va a "Revisión manual". Con "Analizar ahora" lo corrés en el momento.'],
       nota: 'Los escritos quedan en el Drive en BORRADORES AUTOMATICOS/PEDIDOS DE SENTENCIA, con una copia editable en Google Docs.' },
     { id: 'f-arca', pregunta: '¿Qué es la constancia de ARCA del mes? ¿Cómo la subo?', claves: 'arca constancia mes carpeta unir afip subir monotributo nueva cambiar',
