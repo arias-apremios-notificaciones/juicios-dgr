@@ -608,3 +608,9 @@ body.con-barra-listado main#contenido { padding-bottom: 96px; }
 .est-datos dd { margin: 0; }
 .est-proximo { margin: 8px 0 2px; font-size: 14.5px; }
 @media (max-width: 600px) { .est-datos { grid-template-columns: 1fr; } .est-datos dd { margin-bottom: 4px; } }
+.est-opciones { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; font-size: 14.5px; }
+.est-opcion { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.est-opcion input { width: 18px; height: 18px; accent-color: var(--azul); margin-top: 2px; flex: none; }
+.est-pedido { border-left: 3px solid var(--enfasis); padding: 4px 0 4px 10px; margin: 8px 0; }
+.est-respuesta { white-space: pre-wrap; font-size: 15px; line-height: 1.45; margin-top: 4px; }
+.btn.escuchando { background: var(--e-rojo-bg); color: var(--e-rojo-tx); border-color: var(--e-rojo-tx); }

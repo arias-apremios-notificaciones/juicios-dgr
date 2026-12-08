@@ -395,15 +395,17 @@
   function abrirEstudio(filas, desdeListado) {
     if (!filas.length) return;
     estado.verListado = false;
-    estado.verEstudio = { filas: filas, desdeListado: !!desdeListado, previo: null, cargandoPrevio: false };
+    estado.verEstudio = { filas: filas, desdeListado: !!desdeListado, previo: null, previoBloqueado: null, cargandoPrevio: false, pedido: '',
+                          demanda: false, actuaciones: false, honorarios: !!hon.pin, tocadas: {} };
     if (estado.vista !== 'buscar') cambiarVista('buscar'); else render();
     window.scrollTo(0, 0);
     var k = claveEstudio(filas), v = estado.verEstudio;
     if (!k || !estado.cfg) return;
     v.cargandoPrevio = true;
-    api({ a: 'estudioPrevio', deudor: k }).then(function (r) {
+    apiPost({ a: 'estudioPrevio', deudor: k, pin: hon.pin || '' }).then(function (r) {   // el PIN, por si el estudio guardado usó HONORARIOS
       v.cargandoPrevio = false;
       if (r.ok && r.estudio) v.previo = r.estudio;
+      else if (r.ok && r.bloqueado) v.previoBloqueado = r.bloqueado;
       if (estado.verEstudio === v) render();
     }).catch(function () { v.cargandoPrevio = false; if (estado.verEstudio === v) render(); });
   }
@@ -414,11 +416,14 @@
     render(); window.scrollTo(0, 0);
   }
 
-  function pedirEstudio(filas) {
+  function pedirEstudio(filas, opc) {
     var exptes = filas.map(function (f) { return f.e; });
-    estudioEnCurso = { job: null, exptes: exptes, paso: 'Pidiendo el estudio…', error: '', est: null };
+    var conHon = !!(opc.honorarios && hon.pin);
+    if (conHon) usoHon();
+    estudioEnCurso = { job: null, exptes: exptes, paso: 'Pidiendo el estudio…', error: '', est: null, pin: conHon ? hon.pin : null };   // el PIN solo en memoria
     render();
-    apiPost({ a: 'estudioPedir', exptes: exptes }).then(function (r) {
+    apiPost({ a: 'estudioPedir', exptes: exptes, pedido: opc.pedido, demanda: opc.demanda, actuaciones: opc.actuaciones,
+              honorarios: conHon, pin: conHon ? hon.pin : '' }).then(function (r) {
       if (!r.ok) throw new Error(r.error || 'No se pudo pedir el estudio');
       estudioEnCurso.job = r.job;
       seguirEstudio(estudioEnCurso, Date.now());
@@ -427,9 +432,10 @@
   function seguirEstudio(x, t0) {
     if (estudioEnCurso !== x) return;
     setTimeout(function () {
-      api({ a: 'estudioEstado', j: x.job }).then(function (r) {
+      apiPost({ a: 'estudioEstado', j: x.job, pin: x.pin || hon.pin || '' }).then(function (r) {
         if (estudioEnCurso !== x) return;
         if (!r.ok || r.estado === 'ERROR') { x.error = r.error || 'El estudio no se pudo hacer'; }
+        else if (r.bloqueado) { x.error = 'El estudio está listo, pero usa la planilla HONORARIOS: abrí la pestaña Honorarios con el PIN y volvé a abrir el estudio (queda guardado, no se paga de nuevo).'; }
         else if (r.estado === 'LISTO') { x.est = r.estudio; aviso('Estudio listo: ' + r.estudio.titulo); }
         else { x.paso = r.paso || 'Trabajando…'; if (Date.now() - t0 < 12 * 60000) seguirEstudio(x, t0); else x.error = 'Tarda demasiado: probá de nuevo en un rato.'; }
         if (estado.verEstudio) render();
@@ -438,6 +444,23 @@
         if (estudioEnCurso === x) { x.error = traducirError(e); if (estado.verEstudio) render(); }
       });
     }, 4000);
+  }
+
+  // Desde el estudio: ir a poner el PIN de Honorarios y, si entra bien, volver al mismo estudio con HONORARIOS tildado.
+  var volverAlEstudio = null;
+  function irAlPinDesdeEstudio(v) {
+    volverAlEstudio = v;
+    cambiarVista('honorarios');
+  }
+  function volverDeHonorarios() {
+    var v = volverAlEstudio;
+    volverAlEstudio = null;
+    if (!v || !hon.pin) return false;
+    abrirEstudio(v.filas, v.desdeListado);   // vuelve a buscar el guardado, ahora con el PIN
+    var n = estado.verEstudio;
+    n.pedido = v.pedido; n.demanda = v.demanda; n.actuaciones = v.actuaciones; n.honorarios = true; n.tocadas = v.tocadas;
+    render();
+    return true;
   }
 
   function armarEscritoDesdeEstudio(id, e) {
@@ -465,14 +488,49 @@
       return;
     }
 
-    // Qué se va a estudiar y cuánto sale
-    var costo = Estudio.estimadoUsd(filas.length).toFixed(2).replace('.', ',');
-    var btnPedir = h('button', { class: 'btn primario', type: 'button', disabled: enCurso && !enCurso.est && !enCurso.error ? true : null, onclick: function () { pedirEstudio(filas); } },
-      est ? '✦ Hacer un estudio nuevo (aprox. US$ ' + costo + ')' : '✦ Estudiar con Claude (aprox. US$ ' + costo + ')');
+    // Qué se va a estudiar, el pedido de Carlos (escrito o dictado), qué más leer y cuánto sale
+    var btnPedir = h('button', { class: 'btn primario', type: 'button', disabled: enCurso && !enCurso.est && !enCurso.error ? true : null,
+                                 onclick: function () { pedirEstudio(filas, { pedido: v.pedido.trim(), demanda: v.demanda, actuaciones: v.actuaciones, honorarios: v.honorarios && !!hon.pin }); } });
+    function textoBoton() {
+      var costo = Estudio.estimadoUsd(filas.length, v).toFixed(2).replace('.', ',');
+      btnPedir.textContent = (est ? '✦ Hacer un estudio nuevo' : '✦ Estudiar con Claude') + ' (aprox. US$ ' + costo + ')';
+    }
+    function casilla(campo, texto) {
+      var cb = h('input', { type: 'checkbox' });
+      cb.checked = v[campo];
+      cb.addEventListener('change', function () { v[campo] = cb.checked; v.tocadas[campo] = true; textoBoton(); });
+      return { cb: cb, el: h('label', { class: 'est-opcion' }, cb, ' ' + texto) };
+    }
+    var cDem = casilla('demanda', 'Leer la demanda de cada juicio (boletas, impuestos, padrones o dominios y montos)');
+    var cAct = casilla('actuaciones', 'Leer completas las contestaciones de oficios e informes (bancos, registros): hasta 3 por juicio');
+    if (!hon.pin) v.honorarios = false;   // HONORARIOS solo con el PIN puesto (pestaña Honorarios)
+    var cHon = casilla('honorarios', 'Cruzar con la planilla HONORARIOS (regulaciones, cobros, facturas, registro en Fiscalía)');
+    if (!hon.pin) {
+      cHon.cb.disabled = true;
+      cHon.el.appendChild(h('span', { class: 'ayuda chica' }, ' — pide el PIN: ',
+        h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); irAlPinDesdeEstudio(v); }, text: 'poné el PIN de Honorarios' }), ' (después vuelve solo acá).'));
+    }
+    var pedidoTxt = h('textarea', { class: 'campo-form', rows: '3', maxlength: String(Estudio.MAX_PEDIDO),
+      placeholder: 'Opcional. Ej.: decime de qué padrones es cada juicio y si se repiten entre juicios; qué bancos contestaron los oficios; en cuáles conviene pedir inhibición…' });
+    pedidoTxt.value = v.pedido;
+    function alEscribir() {
+      v.pedido = pedidoTxt.value;
+      var o = Estudio.opcionesDesdePedido(v.pedido);   // tilda sola la casilla que hace falta (si no la tocaste vos)
+      var cajas = { demanda: cDem, actuaciones: cAct, honorarios: cHon };
+      Object.keys(cajas).forEach(function (k) {
+        if (o[k] && !v.tocadas[k] && !v[k] && !cajas[k].cb.disabled) { v[k] = true; cajas[k].cb.checked = true; }
+      });
+      textoBoton();
+    }
+    pedidoTxt.addEventListener('input', alEscribir);
+    textoBoton();
     contenido.appendChild(h('details', { class: 'panel est-incluye', open: est ? null : 'open' },
       h('summary', null, h('b', { text: filas.length + (filas.length === 1 ? ' juicio' : ' juicios') + ' · total ' + Estudio.pesos(filas.reduce(function (s, f) { return s + (typeof f.i === 'number' ? f.i : 0); }, 0)) })),
       h('ul', { class: 'est-lista' }, filas.map(function (f) { return h('li', { text: 'Expte. ' + f.e + ' · ' + (f.d || '') + ' · ' + (f.g || 'sin estado') + ' · ' + Estudio.pesos(f.i) }); })),
-      h('p', { class: 'ayuda chica', text: 'Claude (Opus 5.5) lee el MAESTRO y los últimos movimientos del SAE de cada juicio, hace una ficha por juicio y arma un plan de acción. Tarda uno o dos minutos; el costo sale de los créditos mensuales de la API. Queda guardado en Drive (ESTUDIOS DE DEUDORES).' }),
+      h('p', { class: 'ayuda chica', text: 'Claude (Opus 5.5) lee el MAESTRO y los últimos movimientos del SAE de cada juicio, hace una ficha por juicio y arma un plan de acción; si le escribís un pedido, lo responde juicio por juicio y en general. Tarda uno o dos minutos (algo más si lee demandas y oficios); el costo sale de los créditos mensuales de la API. Queda guardado en Drive (ESTUDIOS DE DEUDORES).' }),
+      h('label', { class: 'etiqueta', text: 'Tu pedido para Claude (escribilo o dictalo)' }), pedidoTxt,
+      h('div', { class: 'botones', style: 'margin:6px 0' }, botonDictar(pedidoTxt, alEscribir)),
+      h('div', { class: 'est-opciones' }, cDem.el, cAct.el, cHon.el),
       h('div', { class: 'botones' }, btnPedir)));
 
     if (enCurso && !enCurso.est) {
@@ -481,6 +539,9 @@
       if (!enCurso.error) return;
     }
     if (v.cargandoPrevio && !est) contenido.appendChild(h('p', { class: 'ayuda chica', text: 'Buscando si ya hay un estudio guardado…' }));
+    if (!est && !enCurso && v.previoBloqueado) contenido.appendChild(h('p', { class: 'alerta' },
+      'Hay un estudio guardado' + (v.previoBloqueado.fecha ? ' del ' + v.previoBloqueado.fecha : '') + ' que usa la planilla HONORARIOS: para verlo, ',
+      h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); irAlPinDesdeEstudio(v); }, text: 'poné el PIN de Honorarios' }), ' (después vuelve solo acá).'));
     if (!est) return;
     if (!enCurso && est === v.previo && !mismosExptes(est.juicios.map(function (j) { return j.e; }), exptes))
       contenido.appendChild(h('p', { class: 'alerta', text: 'Este es el último estudio guardado del deudor, del ' + est.fecha + ': tenía otros juicios (' + est.juicios.length + '). Para incluir los de ahora, hacé un estudio nuevo.' }));
@@ -826,6 +887,44 @@
     });
   }
 
+  /**
+   * Botón 🎤 para dictar en un cuadro de texto (estudio con Claude, 08/12/2026). En la compu usa el reconocimiento de voz
+   * del navegador (Chrome) y agrega lo dictado al final; en el iPhone, el micrófono del teclado. Escucha hasta 60 s o hasta tocarlo de nuevo.
+   */
+  function botonDictar(campo, alCambiar) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var btn = h('button', { class: 'btn', type: 'button', title: 'Dictar' }, '🎤 Dictar');
+    var rec = null, vigia = null, base = '';
+    function terminar() {
+      clearTimeout(vigia); btn.classList.remove('escuchando'); btn.lastChild.textContent = '🎤 Dictar';
+      if (rec) { try { rec.stop(); } catch (e) { /* ya terminado */ } }
+      rec = null;
+    }
+    btn.addEventListener('click', function () {
+      if (ES_IOS || !SR) { campo.focus(); aviso(ES_IOS ? 'Tocá el 🎤 del teclado y hablá' : 'Este navegador no dicta: en la Mac usá el dictado del sistema (tocá dos veces la tecla Fn)'); return; }
+      if (rec) { terminar(); return; }
+      rec = new SR();
+      rec.lang = 'es-AR'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
+      base = campo.value ? campo.value.replace(/\s*$/, ' ') : '';
+      rec.onresult = function (ev) {
+        var txt = '';
+        for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+        campo.value = base + txt.trim();
+        if (alCambiar) alCambiar();
+      };
+      rec.onerror = function (ev) {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') aviso('Permití el micrófono para dictar');
+        else if (ev.error !== 'aborted' && ev.error !== 'no-speech') aviso('No te escuché bien, probá de nuevo');
+        terminar();
+      };
+      rec.onend = terminar;
+      btn.classList.add('escuchando'); btn.lastChild.textContent = '■ Terminar de dictar';
+      vigia = setTimeout(terminar, 60000);
+      try { rec.start(); } catch (e) { terminar(); }
+    });
+    return btn;
+  }
+
   // ───────── Para firmar (motor de escritos) ─────────
   var firmar = { datos: null, sel: {}, cargando: false, lote: null, grupo: null };   // grupo: tarjeta abierta (null = las tarjetas)
 
@@ -994,6 +1093,7 @@
     $('seguimientos').hidden = v !== 'seguimientos';
     $('tablero').hidden = v !== 'tablero';
     if (v !== 'buscar') { estado.verListado = false; estado.verEstudio = null; }
+    if (v !== 'honorarios') volverAlEstudio = null;
     actualizarBarraAcciones();
     actualizarBarraListado();
     actualizarAlertasAgenda();
@@ -1394,6 +1494,12 @@
 
   function bloquearHon(msg) {
     hon.pin = null; hon.datos = null; hon.msgPin = msg || ''; hon.buscar = ''; hon.indice = null;
+    // Los estudios de Claude que usaron HONORARIOS también se cierran (se vuelven a ver con el PIN)
+    function conHon(est) { return !!(est && est.opciones && est.opciones.honorarios); }
+    if (estudioEnCurso) { estudioEnCurso.pin = null; if (conHon(estudioEnCurso.est)) estudioEnCurso = null; }
+    var ve = estado.verEstudio;
+    if (ve) { ve.honorarios = false; if (conHon(ve.previo)) { ve.previoBloqueado = { fecha: ve.previo.fecha || '', titulo: ve.previo.titulo || '' }; ve.previo = null; } }
+    if (ve && estado.vista === 'buscar') render();
     actualizarBtnHon();
     if (estado.vista === 'honorarios') pintarPin();
   }
@@ -1503,7 +1609,8 @@
       ((hon.datos && hon.datos.formularios) || []).forEach(function (x) { if (!d.formularios.some(function (y) { return y.job === x.job; })) d.formularios.push(x); });
       hon.datos = d;
       actualizarBtnHon();
-      if (estado.vista === 'honorarios' && !(silencioso && honEditando())) pintarHonorarios();
+      var volvio = estado.vista === 'honorarios' && volverDeHonorarios();   // vino del estudio de Claude: vuelve ahí
+      if (!volvio && estado.vista === 'honorarios' && !(silencioso && honEditando())) pintarHonorarios();
       else refrescarGenerados();
       seguirFormRH();
       if (d.sae && d.sae.enCurso) setTimeout(function () { if (estado.vista === 'honorarios' && hon.pin) cargarHonorarios(true); }, 30000);

@@ -265,8 +265,9 @@ var Impresion = (function () {
   // ───────── 13. Estudio del deudor con Claude (pedido 6 (b), 02/12/2026) ─────────
   function estudio(est) {
     var s = est.estrategia || {}, cuerpo = [];
-    function vacio(v) { return !v || /^(no consta|ninguna|ninguno)\.?$/i.test(String(v).trim()); }
+    function vacio(v) { return !v || /^(no consta|ninguna|ninguno|sin pedido)\.?$/i.test(String(v).trim()); }
     function lista(titulo, items) { if (items && items.length) cuerpo.push(h('h3', { text: titulo }), h('ul', null, items.map(function (a) { return h('li', { text: a }); }))); }
+    if (est.pedido) cuerpo.push(h('p', null, h('b', { text: 'Pedido: ' }), est.pedido), h('p', { class: 'imp-texto', text: s.respuestaPedido || '—' }));
     if (s.resumen) cuerpo.push(h('p', { class: 'imp-letras', text: s.resumen }));
     if (s.situacion) cuerpo.push(h('p', null, h('b', { text: 'Situación del deudor: ' }), s.situacion));
     if ((s.pasos || []).length) cuerpo.push(h('h3', { text: 'Plan de acción' }), h('ol', null, s.pasos.map(function (p) {
@@ -278,8 +279,8 @@ var Impresion = (function () {
     cuerpo.push(h('h3', { text: 'Juicio por juicio' }));
     (est.juicios || []).forEach(function (j) {
       var f = j.ficha || {};
-      var datos = [['Estado', f.estadoProcesal], ['Sentencia', f.sentencia], ['Embargos', f.embargos], ['Bienes', f.bienes], ['Pagos', f.pagos], ['Pendiente', f.pendiente],
-                   ['Próximo paso', f.proximoPaso], ['Escrito', f.escritoSugerido], ['Leer en el SAE', f.leerEnSae], ['SAE vs. MAESTRO', f.diferencias]].filter(function (x) { return !vacio(x[1]); });
+      var datos = [['Pedido', est.pedido ? f.pedido : ''], ['Estado', f.estadoProcesal], ['Sentencia', f.sentencia], ['Embargos', f.embargos], ['Bienes', f.bienes], ['Pagos', f.pagos], ['Pendiente', f.pendiente],
+                   ['Próximo paso', f.proximoPaso], ['Escrito', f.escritoSugerido], ['Honorarios', f.honorarios], ['Leer en el SAE', f.leerEnSae], ['SAE vs. MAESTRO', f.diferencias]].filter(function (x) { return !vacio(x[1]); });
       cuerpo.push(h('div', { class: 'imp-bloque' },
         h('div', { class: 'imp-bloque-cab' }, h('b', { text: 'Expte. ' + j.e + ' · ' + j.d }), h('span', { text: (j.n || '') + ' · ' + pesos(j.i) + (f.urgencia ? ' · urgencia ' + f.urgencia : '') })),
         h('table', { class: 'imp-datos' }, h('tbody', null, datos.map(function (x) { return h('tr', null, h('th', { text: x[0] }), h('td', { text: x[1] })); })))));
