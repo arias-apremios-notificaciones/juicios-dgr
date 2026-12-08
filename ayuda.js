@@ -137,7 +137,27 @@ var Ayuda = (function () {
     { id: 'b-agendar', pregunta: '¿Cómo agendo o sigo un juicio desde su ficha?', claves: 'agendar seguir ficha vencimiento seguimiento',
       texto: ['"Agendar" abre el formulario de la Agenda con el juicio ya puesto. "Seguir" lo suma a una lista de Seguimientos. Si ya está en alguna lista, la ficha dice "👁 En seguimiento: …".'] },
     { id: 'b-imprimir-lista', pregunta: '¿Puedo imprimir los resultados de una búsqueda?', claves: 'imprimir lista resultados busqueda',
-      texto: ['Sí: cuando hay más de un resultado aparece "Imprimir lista" (hoja apaisada).'] }
+      texto: ['Sí: cuando hay más de un resultado aparece "Imprimir lista" (hoja apaisada). Si querés elegir qué juicios van, armá un listado tildándolos (ver abajo).'] },
+    { id: 'b-listado', pregunta: '¿Cómo armo un listado eligiendo los juicios?', claves: 'armar listado lista tildar tildando tildo tildados elegir juicios seleccionar marcar imprimir descargar excel copiar personalizado',
+      texto: ['Buscá como siempre y tildá el cuadrito a la izquierda de cada juicio. Podés hacer varias búsquedas seguidas: lo tildado se va sumando. "Tildar los N para el listado" (al lado de la cantidad de resultados) los tilda todos de una vez.',
+              'Abajo aparece la barra "Listado: N juicios tildados" → "Ver listado e imprimir". Desde el inicio de Buscar también está el botón "Ver mi listado".',
+              'En el listado elegís el título, el orden (deudor, importe de mayor a menor, expediente, último movimiento, estado o juzgado), si lo agrupás (por deudor, estado o juzgado, con subtotales) y qué columnas lleva. Abajo ves cómo queda; con ✕ sacás un juicio.',
+              'Botones: "Imprimir / PDF" (hoja con tu pie de firma; en la compu elegís "Guardar como PDF"), "Descargar para Excel" (se abre directo en Excel, con los importes como números para sumar), "Copiar como texto" (para pegar en un mail o WhatsApp) y "Vaciar listado".',
+              'Lo tildado queda guardado en ese dispositivo (la Mac, la PC o el iPhone por separado) hasta que lo saques o vacíes el listado. No cambia nada de la planilla.'] },
+    { id: 'b-estudio', pregunta: '¿Cómo pido un estudio del deudor a Claude?', claves: 'estudio deudor claude ia inteligencia artificial estrategia embargos analizar juicios plan accion',
+      texto: ['Abrí cualquier juicio del deudor y tocá "✦ Estudio del deudor (Claude)": entran todos sus juicios del MAESTRO (mismo CUIT; si no tiene CUIT, mismo nombre). También desde "Mi listado" con "✦ Estudiar con Claude" (hasta 30 juicios, de uno o varios deudores).',
+              'Antes de pedirlo ves qué juicios entran y el costo aproximado (unos centavos de dólar por juicio, de los créditos mensuales de la API). Tocá "Estudiar con Claude": tarda uno o dos minutos y podés seguir usando la app.',
+              'Claude (Opus 5.5) lee el MAESTRO y los últimos 40 movimientos del SAE de cada juicio y devuelve: un resumen, la situación del deudor, un plan de acción en orden de prioridad, alertas, datos para averiguar y una ficha por juicio (estado, sentencia, embargos, bienes, pagos, qué falta, próximo paso y urgencia).',
+              'Cuando sugiere un escrito que la app ya tiene, aparece "Armar este escrito": te lleva a Escritos con el modelo y el juicio elegidos. Claude no redacta escritos ni inventa datos: si algo no consta, lo dice.'] },
+    { id: 'b-estudio-guardado', pregunta: '¿Dónde queda el estudio? ¿Lo pago otra vez si lo vuelvo a abrir?', claves: 'estudio guardado drive volver ver costo pagar imprimir copiar claude',
+      texto: ['Queda guardado en Drive, en la carpeta ESTUDIOS DE DEUDORES. Al volver a abrir el estudio del mismo deudor, la app muestra el último guardado sin pagar de nuevo; "Hacer un estudio nuevo" lo actualiza (eso sí se paga).',
+              'Botones: "Imprimir / PDF" y "Copiar como texto" (para un mail).',
+              'Solo ves en el SAE los títulos de los movimientos: si Claude necesita leer uno completo (por ejemplo, la contestación de un banco), lo indica en "Leer en el SAE" con su fecha y número.'] },
+    { id: 'b-estudio-clave', pregunta: '¿Qué hago si el estudio dice que falta la clave de Claude o que se terminaron los créditos?', claves: 'clave claude anthropic api key creditos terminaron error estudio propiedades script',
+      texto: ['La clave de la API va en el Apps Script: Configuración del proyecto → Propiedades de la secuencia de comandos → ANTHROPIC_API_KEY. Para probarla, en el editor elegí la función probarClaude y tocá Ejecutar: el registro dice si anduvo.',
+              'Los créditos son los US$ 100 por mes del plan Max: si se terminan, el estudio avisa y vuelve a andar cuando se renuevan (no cobra nada extra).'] },
+    { id: 'b-listado-pegar', pregunta: '¿Puedo armar el listado pegando números de expediente?', claves: 'listado pegar expedientes lista mail excel agregar varios',
+      texto: ['Sí: en el listado abrí "Agregar pegando números de expediente" y pegá el texto de un mail, una columna de Excel o una lista (por ejemplo 2041/04, 4741/2022). La app busca cada número en el MAESTRO, agrega los que encuentra y te dice cuáles no están.'] }
   ]);
 
   agregar('agenda', 'agenda', [

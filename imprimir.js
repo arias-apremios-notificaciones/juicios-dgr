@@ -242,7 +242,54 @@ var Impresion = (function () {
                     filas.map(function (f) { return [f.d, f.e, f.n || '', f.g || '', pesos(f.i), f.k ? fIso(f.k) : '']; })) });
   }
 
-  return { enLetras: enLetras, deuda: deuda, ficha: ficha, paraFirmar: paraFirmar, revision: revision, documentoSae: documentoSae,
+  // ───────── 12. Listado armado tildando juicios (pedido 6, 02/12/2026) ─────────
+  // grupos: [{ nombre, filas, total }] ya ordenados; cols: [{ id, t, num }]; valor(f, id) da el texto de cada celda.
+  function listadoArmado(titulo, grupos, cols, valor, total, cantidad) {
+    var conImporte = cols.some(function (c) { return c.id === 'i'; });
+    var tcols = [{ t: 'N°', num: true }].concat(cols);
+    var n = 0, agrupado = grupos.length > 1 || (grupos[0] && grupos[0].nombre);
+    function pie(etiqueta, monto) {
+      return [''].concat(cols.map(function (c, i) { return c.id === 'i' ? pesos(monto) : i === 0 ? etiqueta : ''; }));
+    }
+    var cuerpo = grupos.map(function (g) {
+      var filas = g.filas.map(function (f) { n++; return [String(n)].concat(cols.map(function (c) { return valor(f, c.id); })); });
+      return h('div', { class: agrupado ? 'imp-grupo' : null },
+        agrupado ? h('div', { class: 'imp-bloque-cab' }, h('b', { text: g.nombre }), h('span', { text: g.filas.length + (g.filas.length === 1 ? ' juicio' : ' juicios') })) : null,
+        tabla(tcols, filas, agrupado && conImporte ? pie('Subtotal', g.total) : null));
+    });
+    if (conImporte) cuerpo.push(h('p', { class: 'imp-letras', text: 'Total: ' + pesos(total) + ' (' + cantidad + (cantidad === 1 ? ' juicio' : ' juicios') + ')' }));
+    imprimir({ tipo: 'listado', horizontal: cols.length > 5, marca: 'USO INTERNO', titulo: titulo,
+               lineas: [cantidad + (cantidad === 1 ? ' juicio' : ' juicios') + (agrupado ? ' · ' + grupos.length + ' grupos' : '')], cuerpo: cuerpo });
+  }
+
+  // ───────── 13. Estudio del deudor con Claude (pedido 6 (b), 02/12/2026) ─────────
+  function estudio(est) {
+    var s = est.estrategia || {}, cuerpo = [];
+    function vacio(v) { return !v || /^(no consta|ninguna|ninguno)\.?$/i.test(String(v).trim()); }
+    function lista(titulo, items) { if (items && items.length) cuerpo.push(h('h3', { text: titulo }), h('ul', null, items.map(function (a) { return h('li', { text: a }); }))); }
+    if (s.resumen) cuerpo.push(h('p', { class: 'imp-letras', text: s.resumen }));
+    if (s.situacion) cuerpo.push(h('p', null, h('b', { text: 'Situación del deudor: ' }), s.situacion));
+    if ((s.pasos || []).length) cuerpo.push(h('h3', { text: 'Plan de acción' }), h('ol', null, s.pasos.map(function (p) {
+      return h('li', null, h('b', { text: p.accion }), p.exptes && p.exptes.length ? ' (Exptes. ' + p.exptes.join(', ') + ')' : '',
+        p.porque ? h('div', { text: 'Por qué: ' + p.porque }) : null, p.escrito && !/^NINGUNO/i.test(p.escrito) ? h('div', { text: 'Escrito: ' + p.escrito }) : null);
+    })));
+    lista('Alertas', s.alertas);
+    lista('Para averiguar o confirmar', s.preguntas);
+    cuerpo.push(h('h3', { text: 'Juicio por juicio' }));
+    (est.juicios || []).forEach(function (j) {
+      var f = j.ficha || {};
+      var datos = [['Estado', f.estadoProcesal], ['Sentencia', f.sentencia], ['Embargos', f.embargos], ['Bienes', f.bienes], ['Pagos', f.pagos], ['Pendiente', f.pendiente],
+                   ['Próximo paso', f.proximoPaso], ['Escrito', f.escritoSugerido], ['Leer en el SAE', f.leerEnSae], ['SAE vs. MAESTRO', f.diferencias]].filter(function (x) { return !vacio(x[1]); });
+      cuerpo.push(h('div', { class: 'imp-bloque' },
+        h('div', { class: 'imp-bloque-cab' }, h('b', { text: 'Expte. ' + j.e + ' · ' + j.d }), h('span', { text: (j.n || '') + ' · ' + pesos(j.i) + (f.urgencia ? ' · urgencia ' + f.urgencia : '') })),
+        h('table', { class: 'imp-datos' }, h('tbody', null, datos.map(function (x) { return h('tr', null, h('th', { text: x[0] }), h('td', { text: x[1] })); })))));
+    });
+    cuerpo.push(h('p', { class: 'imp-nota', text: 'Hecho con Claude (' + (est.modelo || '') + ') a partir del MAESTRO y de los títulos de los movimientos del SAE. Es una ayuda: revisarlo antes de actuar.' }));
+    imprimir({ tipo: 'estudio', marca: 'USO INTERNO', titulo: 'ESTUDIO DEL DEUDOR · ' + est.titulo,
+               lineas: [(est.juicios || []).length + ' juicios · total reclamado ' + pesos(est.total) + ' · ' + (est.fecha || '')], cuerpo: cuerpo });
+  }
+
+  return { enLetras: enLetras, listadoArmado: listadoArmado, estudio: estudio, deuda: deuda, ficha: ficha, paraFirmar: paraFirmar, revision: revision, documentoSae: documentoSae,
            cobrosMes: cobrosMes, tramitados: tramitados, cartera: cartera, semanal: semanal, paraRevisar: paraRevisar, listado: listado };
 })();
 

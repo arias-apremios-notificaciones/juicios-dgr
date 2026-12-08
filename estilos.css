@@ -559,3 +559,52 @@ details.grupo[open] > summary::before { content: "▾ "; }
 .editar-escrito .botones { margin-top: 0; }
 .escrito .editar-escrito { grid-column: 2; }
 .escrito .editar-escrito .botones { grid-column: auto; }
+
+/* ───────── Listado tildando juicios (pedido 6 (a), 02/12/2026) ───────── */
+.tarjeta.con-tilde { position: relative; }
+.tarjeta.con-tilde .tarjeta-cab { padding-left: 46px; }
+.tarjeta .tilde { position: absolute; left: 0; top: 0; width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 1; }
+.tarjeta .tilde input { width: 21px; height: 21px; accent-color: var(--azul); cursor: pointer; margin: 0; }
+body.con-barra-listado main#contenido { padding-bottom: 96px; }
+#contenido.ancho { max-width: 1180px; }
+.titulo-listado { font-size: 20px; margin: 4px 2px 10px; }
+.opciones-listado { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin: 6px 0 4px; }
+.opcion-listado.ancha { grid-column: 1 / -1; }
+.opcion-listado select { appearance: auto; }
+.cols-listado { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14.5px; }
+.cols-listado label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.cols-listado input { width: 18px; height: 18px; accent-color: var(--azul); }
+.acciones-listado { margin: 14px 0 12px; flex-wrap: wrap; }
+.tabla-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie); }
+.tabla-listado { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabla-listado th, .tabla-listado td { padding: 7px 9px; border-bottom: 1px solid var(--borde); text-align: left; vertical-align: top; }
+.tabla-listado th { font-size: 12.5px; color: var(--texto-2); font-weight: 600; background: var(--fondo); position: sticky; top: 0; }
+.tabla-listado .num { text-align: right; white-space: nowrap; }
+.tabla-listado tr.grupo td { background: var(--e-azul-bg); color: var(--e-azul-tx); }
+.tabla-listado tfoot td { font-weight: 700; border-bottom: 0; }
+.tabla-listado .quitar { border: 0; background: transparent; color: var(--texto-3); font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.tabla-listado .quitar:hover { background: var(--e-gris-bg); color: var(--texto); }
+@media (max-width: 600px) { .opciones-listado { grid-template-columns: 1fr; } .tabla-listado { font-size: 13px; } }
+@media print { .imp-grupo { margin-bottom: 10px; } }
+
+/* ───────── Estudio del deudor con Claude (pedido 6 (b), 02/12/2026) ───────── */
+.est-incluye summary { cursor: pointer; }
+.est-lista { margin: 8px 0; padding-left: 18px; font-size: 14px; max-height: 220px; overflow: auto; }
+.est-trabajando { margin: 14px 2px; font-size: 15px; }
+.estudio { margin-top: 6px; }
+.est-cab { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 14px; margin-bottom: 10px; }
+.est-resumen { font-size: 15.5px; line-height: 1.45; margin: 6px 0; }
+.est-titulo { font-size: 15px; text-transform: uppercase; letter-spacing: .5px; color: var(--texto-2); margin: 18px 2px 8px; }
+.est-pasos { margin: 0; padding-left: 24px; }
+.est-pasos li { margin-bottom: 10px; line-height: 1.4; }
+.est-porque { color: var(--texto-2); font-size: 14px; margin-top: 2px; }
+.est-escrito { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13.5px; margin-top: 6px; color: var(--enfasis); }
+.est-alertas ul, .est-preguntas ul { margin: 6px 0 0; padding-left: 20px; }
+.est-preguntas { margin-top: 10px; }
+.est-juicio { padding: 12px 14px; }
+.est-juicio .fila2 { margin: 4px 0 6px; }
+.est-datos { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 6px 0; font-size: 14px; }
+.est-datos dt { color: var(--texto-2); font-weight: 600; }
+.est-datos dd { margin: 0; }
+.est-proximo { margin: 8px 0 2px; font-size: 14.5px; }
+@media (max-width: 600px) { .est-datos { grid-template-columns: 1fr; } .est-datos dd { margin-bottom: 4px; } }

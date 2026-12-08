@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var LS = { cfg: 'jdgr.cfg', datos: 'jdgr.datos', recientes: 'jdgr.recientes', agenda: 'jdgr.agenda', seg: 'jdgr.seg', firmar: 'jdgr.firmar', cola: 'jdgr.cola', drive: 'jdgr.subirDrive' };
+  var LS = { cfg: 'jdgr.cfg', datos: 'jdgr.datos', recientes: 'jdgr.recientes', agenda: 'jdgr.agenda', seg: 'jdgr.seg', firmar: 'jdgr.firmar', cola: 'jdgr.cola', drive: 'jdgr.subirDrive', listado: 'jdgr.listado' };
   var PORTAL_SAE = 'https://consultaexpedientes.justucuman.gov.ar/';
   var REFRESCO_MS = 5 * 60 * 1000;
 
@@ -155,6 +155,10 @@
     var texto = q.value.trim();
     $('btn-limpiar').hidden = !texto;
     contenido.textContent = '';
+    contenido.classList.toggle('ancho', !!(estado.verListado || estado.verEstudio));
+    actualizarBarraListado();
+    if (estado.verEstudio) return pintarEstudio();
+    if (estado.verListado) return pintarListado();
 
     if (!estado.cfg && !estado.filas.length) {
       contenido.appendChild(h('div', { class: 'vacio' },
@@ -174,7 +178,8 @@
       return;
     }
     contenido.appendChild(h('p', { class: 'resumen' }, res.length === 1 ? '1 juicio' : res.length + (res.length === 60 ? '+' : '') + ' juicios',
-      res.length > 1 ? h('a', { href: '#', class: 'imp-link', onclick: function (ev) { ev.preventDefault(); Impresion.listado('Búsqueda "' + texto + '"', res.map(function (r) { return estado.filas[r.i]; })); }, text: 'Imprimir lista' }) : null));
+      res.length > 1 ? h('a', { href: '#', class: 'imp-link', onclick: function (ev) { ev.preventDefault(); Impresion.listado('Búsqueda "' + texto + '"', res.map(function (r) { return estado.filas[r.i]; })); }, text: 'Imprimir lista' }) : null,
+      linkTildarTodos(res.map(function (r) { return estado.filas[r.i]; }))));
     res.forEach(function (r) { contenido.appendChild(tarjeta(estado.filas[r.i], res.length === 1)); });
     contenido.appendChild(lineaBuscarHon(texto));
   }
@@ -193,7 +198,9 @@
     contenido.appendChild(h('div', { class: 'vacio' },
       h('h2', { text: 'Buscá un juicio' }),
       h('p', { text: 'Por deudor, número de expediente o CUIT. Podés dictarlo.' }),
-      h('p', { class: 'ayuda chica', text: estado.filas.length + ' juicios en la planilla · ' + activos + ' activos' })));
+      h('p', { class: 'ayuda chica', text: estado.filas.length + ' juicios en la planilla · ' + activos + ' activos' }),
+      h('div', { class: 'ejemplos' }, h('button', { class: 'btn', type: 'button', onclick: abrirListado },
+        lst.exptes.length ? '☑ Ver mi listado (' + lst.exptes.length + (lst.exptes.length === 1 ? ' juicio)' : ' juicios)') : '☑ Armar un listado (tildando juicios o pegando expedientes)'))));
     if (recientes.length) {
       contenido.appendChild(h('div', { class: 'seccion-titulo', text: 'Consultados recientemente' }));
       recientes.forEach(function (f) { contenido.appendChild(tarjeta(f, false)); });
@@ -216,7 +223,10 @@
         dias != null ? h('span', { class: 'dias ' + sem, text: diasTexto(dias) }) : null),
       ult.texto ? h('div', { class: 'ultimo' },
         ult.fecha ? h('span', { class: 'fecha', text: ult.fecha + ' · ' }) : null, ult.texto) : null);
-    var card = h('article', { class: 'tarjeta' }, cab, det);
+    var tilde = h('input', { type: 'checkbox', 'aria-label': 'Agregar ' + (f.d || '') + ' al listado' });
+    tilde.checked = enListado(f.e);
+    tilde.addEventListener('change', function () { tildar(f.e, tilde.checked); });
+    var card = h('article', { class: 'tarjeta con-tilde' }, h('label', { class: 'tilde', title: 'Agregar al listado' }, tilde), cab, det);
     cab.addEventListener('click', function () {
       var abierta = det.hidden;
       det.hidden = !abierta;
@@ -226,6 +236,267 @@
     });
     if (abrir) { det.hidden = false; cab.setAttribute('aria-expanded', 'true'); pintarDetalle(det, f); recordar(f.e); }
     return card;
+  }
+
+  // ───────── Listado tildando juicios (pedido 6 (a), 02/12/2026; lógica en app/listado.js) ─────────
+  var lst = (function () {
+    var x = leer(LS.listado) || {};
+    return { exptes: Array.isArray(x.exptes) ? x.exptes : [], titulo: x.titulo || '', orden: x.orden || 'tildado',
+             agrupar: x.agrupar || '', columnas: Array.isArray(x.columnas) ? x.columnas : Listado.POR_DEFECTO.slice() };
+  })();
+  function guardarListado() { guardar(LS.listado, lst); actualizarBarraListado(); }
+  function enListado(e) { return lst.exptes.indexOf(e) >= 0; }
+  function tildar(e, si) {
+    var i = lst.exptes.indexOf(e);
+    if (si && i < 0) lst.exptes.push(e);
+    if (!si && i >= 0) lst.exptes.splice(i, 1);
+    guardarListado();
+  }
+  function filaDe(e) { return estado.filas.filter(function (f) { return f.e === e; })[0]; }
+  function abrirListado() { estado.verListado = true; render(); window.scrollTo(0, 0); }
+  function cerrarListado() { estado.verListado = false; render(); window.scrollTo(0, 0); }
+
+  function actualizarBarraListado() {
+    var n = lst.exptes.length, b = $('barra-listado');
+    if (!b) return;
+    b.hidden = !(n && estado.vista === 'buscar' && !estado.verListado && !estado.verEstudio);
+    document.body.classList.toggle('con-barra-listado', !b.hidden);
+    $('listado-texto').textContent = '☑ Listado: ' + n + (n === 1 ? ' juicio tildado' : ' juicios tildados');
+  }
+
+  /** En el resumen de la búsqueda: tildar (o destildar) todos los resultados de una vez. */
+  function linkTildarTodos(filas) {
+    var todos = filas.every(function (f) { return enListado(f.e); });
+    return h('a', { href: '#', class: 'imp-link', onclick: function (ev) {
+      ev.preventDefault();
+      filas.forEach(function (f) { tildar(f.e, !todos); });
+      render();
+    }, text: todos ? 'Destildar los ' + filas.length : 'Tildar los ' + filas.length + ' para el listado' });
+  }
+
+  function tituloListado() { return lst.titulo || 'Listado de juicios · ' + new Date().toLocaleDateString('es-AR'); }
+
+  function pintarListado() {
+    var filas = lst.exptes.map(filaDe).filter(Boolean);
+    var perdidos = lst.exptes.filter(function (e) { return !filaDe(e); });
+    var opc = { orden: lst.orden, agrupar: lst.agrupar, columnas: lst.columnas };
+    function cambio(campo, valor) { lst[campo] = valor; guardarListado(); render(); }
+
+    contenido.appendChild(h('div', { class: 'botones', style: 'margin:0 0 10px' },
+      h('button', { class: 'btn', type: 'button', onclick: cerrarListado }, '← Volver a la búsqueda (para tildar más)')));
+    contenido.appendChild(h('h2', { class: 'titulo-listado', text: 'Mi listado · ' + filas.length + (filas.length === 1 ? ' juicio' : ' juicios') }));
+
+    // Pegar expedientes
+    var pegado = h('textarea', { class: 'campo-form', rows: '3', placeholder: 'Pegá números de expediente (de un mail, un Excel o una lista): 2041/04, 4741/22…' });
+    var resPegado = h('p', { class: 'ayuda chica', hidden: true });
+    contenido.appendChild(h('details', { class: 'avanzado', open: filas.length ? null : 'open' },
+      h('summary', { text: 'Agregar pegando números de expediente' }),
+      pegado,
+      h('div', { class: 'botones', style: 'margin-top:6px' }, h('button', { class: 'btn', type: 'button', onclick: function () {
+        var r = Listado.desdeTexto(estado.filas, pegado.value), nuevos = r.exptes.filter(function (e) { return !enListado(e); });
+        nuevos.forEach(function (e) { tildar(e, true); });
+        var msg = nuevos.length + (nuevos.length === 1 ? ' juicio agregado' : ' juicios agregados') +
+          (r.exptes.length - nuevos.length ? ' · ' + (r.exptes.length - nuevos.length) + ' ya estaban' : '') +
+          (r.faltan.length ? ' · no están en el MAESTRO: ' + r.faltan.join(', ') : '');
+        if (!r.exptes.length && !r.faltan.length) msg = 'No encontré números de expediente en lo que pegaste (tienen que ser como 1234/24).';
+        aviso(msg);
+        if (nuevos.length) render(); else { resPegado.textContent = msg; resPegado.hidden = false; }
+      } }, 'Agregar al listado')),
+      resPegado));
+
+    if (!filas.length) {
+      contenido.appendChild(h('div', { class: 'vacio' },
+        h('h2', { text: 'Todavía no tildaste ningún juicio' }),
+        h('p', { text: 'Volvé a la búsqueda, buscá por deudor, expediente o CUIT y tildá el cuadrito de cada juicio (o «Tildar los N» para todos los resultados). Los tildados quedan guardados en este dispositivo.' })));
+      if (perdidos.length) contenido.appendChild(lineaPerdidos(perdidos));
+      return;
+    }
+
+    // Opciones
+    var inTitulo = h('input', { class: 'campo-form', type: 'text', value: tituloListado(), 'aria-label': 'Título del listado' });
+    inTitulo.addEventListener('change', function () { lst.titulo = inTitulo.value.trim(); guardarListado(); });
+    function select(campo, lista, etiqueta) {
+      var s = h('select', { class: 'campo-form', 'aria-label': etiqueta });
+      lista.forEach(function (o) { var op = h('option', { value: o.id, text: o.t }); if (o.id === lst[campo]) op.selected = true; s.appendChild(op); });
+      s.addEventListener('change', function () { cambio(campo, s.value); });
+      return h('label', { class: 'opcion-listado' }, h('span', { class: 'etiqueta', text: etiqueta }), s);
+    }
+    var cols = h('div', { class: 'cols-listado' }, Listado.COLUMNAS.map(function (c) {
+      var cb = h('input', { type: 'checkbox' });
+      cb.checked = c.fija || lst.columnas.indexOf(c.id) >= 0;
+      cb.disabled = !!c.fija;
+      cb.addEventListener('change', function () {
+        var nuevas = lst.columnas.filter(function (x) { return x !== c.id; });
+        if (cb.checked) nuevas.push(c.id);
+        cambio('columnas', Listado.COLUMNAS.map(function (x) { return x.id; }).filter(function (x) { return nuevas.indexOf(x) >= 0; }));
+      });
+      return h('label', null, cb, ' ' + c.t);
+    }));
+    contenido.appendChild(h('div', { class: 'opciones-listado' },
+      h('label', { class: 'opcion-listado ancha' }, h('span', { class: 'etiqueta', text: 'Título' }), inTitulo),
+      select('orden', Listado.ORDENES, 'Ordenar por'),
+      select('agrupar', Listado.GRUPOS, 'Agrupar'),
+      h('div', { class: 'opcion-listado ancha' }, h('span', { class: 'etiqueta', text: 'Columnas' }), cols)));
+
+    // Acciones
+    function titulo() { lst.titulo = inTitulo.value.trim(); guardarListado(); return tituloListado(); }
+    contenido.appendChild(h('div', { class: 'botones acciones-listado' },
+      h('button', { class: 'btn primario', type: 'button', onclick: function () {
+        var c = Listado.columnasDe(lst.columnas), ord = Listado.ordenar(filas, lst.orden);
+        Impresion.listadoArmado(titulo(), Listado.agrupar(ord, lst.agrupar), c, Listado.valor, Listado.total(filas), filas.length);
+      } }, iconoImpresora(), 'Imprimir / PDF'),
+      h('button', { class: 'btn', type: 'button', onclick: function () {
+        var t = titulo();
+        exportarArchivo(Listado.csv(t, filas, opc), Listado.nombreArchivo(t, 'csv'), 'text/csv');
+      } }, 'Descargar para Excel'),
+      h('button', { class: 'btn', type: 'button', onclick: function () { copiar(Listado.texto(titulo(), filas, opc), 'Listado copiado: pegalo en el mail o en WhatsApp'); } }, 'Copiar como texto'),
+      h('button', { class: 'btn', type: 'button', onclick: function () { abrirEstudio(Listado.ordenar(filas, lst.orden), true); } }, '✦ Estudiar con Claude'),
+      h('button', { class: 'btn', type: 'button', onclick: function () {
+        if (!confirm('¿Vaciar el listado? Se destildan los ' + lst.exptes.length + ' juicios (no se borra nada de la planilla).')) return;
+        lst.exptes = []; lst.titulo = ''; guardarListado(); render();
+      } }, 'Vaciar listado')));
+
+    // Vista previa
+    var c = Listado.columnasDe(lst.columnas), n = 0;
+    var grupos = Listado.agrupar(Listado.ordenar(filas, lst.orden), lst.agrupar);
+    var conImporte = c.some(function (x) { return x.id === 'i'; });
+    var tabla = h('table', { class: 'tabla-listado' },
+      h('thead', null, h('tr', null, h('th', { class: 'num', text: 'N°' }), c.map(function (x) { return h('th', { class: x.num ? 'num' : null, text: x.t }); }), h('th', { text: '' }))),
+      grupos.map(function (g) {
+        return h('tbody', null,
+          lst.agrupar ? h('tr', { class: 'grupo' }, h('td', { colspan: String(c.length + 2) }, h('b', { text: g.nombre }),
+            ' · ' + g.filas.length + (g.filas.length === 1 ? ' juicio' : ' juicios') + (conImporte ? ' · subtotal ' + Listado.pesos(g.total) : ''))) : null,
+          g.filas.map(function (f) {
+            n++;
+            return h('tr', null, h('td', { class: 'num', text: String(n) }),
+              c.map(function (x) {
+                if (x.id === 'e') return h('td', null, h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); estado.verListado = false; verJuicio(f.e); }, text: f.e }));
+                return h('td', { class: x.num ? 'num' : null, text: Listado.valor(f, x.id) });
+              }),
+              h('td', null, h('button', { class: 'quitar', type: 'button', title: 'Sacar del listado', 'aria-label': 'Sacar ' + f.e + ' del listado', onclick: function () { tildar(f.e, false); render(); } }, '✕')));
+          }));
+      }),
+      conImporte ? h('tfoot', null, h('tr', null, h('td', null, ''), c.map(function (x, i) {
+        return h('td', { class: x.num ? 'num' : null, text: x.id === 'i' ? Listado.pesos(Listado.total(filas)) : i === 0 ? 'TOTAL' : '' });
+      }), h('td', null, ''))) : null);
+    contenido.appendChild(h('div', { class: 'tabla-scroll' }, tabla));
+    if (perdidos.length) contenido.appendChild(lineaPerdidos(perdidos));
+  }
+
+  // ───────── Estudio del deudor con Claude (pedido 6 (b), 02/12/2026; lógica en app/estudio.js, servidor en EstudioSrv.gs) ─────────
+  // estado.verEstudio = { filas, desdeListado, previo, cargandoPrevio }  ·  estudioEnCurso = { job, exptes, paso, error, est }
+  var estudioEnCurso = null;
+  function claveEstudio(filas) {
+    var c = filas.map(Estudio.clave).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    return c.length === 1 ? c[0] : '';
+  }
+  function mismosExptes(a, b) { return a.length === b.length && a.every(function (e) { return b.indexOf(e) >= 0; }); }
+
+  function abrirEstudio(filas, desdeListado) {
+    if (!filas.length) return;
+    estado.verListado = false;
+    estado.verEstudio = { filas: filas, desdeListado: !!desdeListado, previo: null, cargandoPrevio: false };
+    if (estado.vista !== 'buscar') cambiarVista('buscar'); else render();
+    window.scrollTo(0, 0);
+    var k = claveEstudio(filas), v = estado.verEstudio;
+    if (!k || !estado.cfg) return;
+    v.cargandoPrevio = true;
+    api({ a: 'estudioPrevio', deudor: k }).then(function (r) {
+      v.cargandoPrevio = false;
+      if (r.ok && r.estudio) v.previo = r.estudio;
+      if (estado.verEstudio === v) render();
+    }).catch(function () { v.cargandoPrevio = false; if (estado.verEstudio === v) render(); });
+  }
+  function cerrarEstudio() {
+    var v = estado.verEstudio;
+    estado.verEstudio = null;
+    if (v && v.desdeListado) estado.verListado = true;
+    render(); window.scrollTo(0, 0);
+  }
+
+  function pedirEstudio(filas) {
+    var exptes = filas.map(function (f) { return f.e; });
+    estudioEnCurso = { job: null, exptes: exptes, paso: 'Pidiendo el estudio…', error: '', est: null };
+    render();
+    apiPost({ a: 'estudioPedir', exptes: exptes }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'No se pudo pedir el estudio');
+      estudioEnCurso.job = r.job;
+      seguirEstudio(estudioEnCurso, Date.now());
+    }).catch(function (e) { estudioEnCurso.error = traducirError(e); render(); });
+  }
+  function seguirEstudio(x, t0) {
+    if (estudioEnCurso !== x) return;
+    setTimeout(function () {
+      api({ a: 'estudioEstado', j: x.job }).then(function (r) {
+        if (estudioEnCurso !== x) return;
+        if (!r.ok || r.estado === 'ERROR') { x.error = r.error || 'El estudio no se pudo hacer'; }
+        else if (r.estado === 'LISTO') { x.est = r.estudio; aviso('Estudio listo: ' + r.estudio.titulo); }
+        else { x.paso = r.paso || 'Trabajando…'; if (Date.now() - t0 < 12 * 60000) seguirEstudio(x, t0); else x.error = 'Tarda demasiado: probá de nuevo en un rato.'; }
+        if (estado.verEstudio) render();
+      }).catch(function (e) {
+        if (esDeRed(e) && Date.now() - t0 < 12 * 60000) return seguirEstudio(x, t0);   // sin señal: sigue preguntando
+        if (estudioEnCurso === x) { x.error = traducirError(e); if (estado.verEstudio) render(); }
+      });
+    }, 4000);
+  }
+
+  function armarEscritoDesdeEstudio(id, e) {
+    var f = filaDe(e) || estado.filas.filter(function (x) { return Buscador.exptesDe(x.e)[0] === Buscador.exptesDe(e)[0]; })[0];
+    if (!f) { aviso('No encuentro el Expte. ' + e + ' en el MAESTRO'); return; }
+    manual.tipo = id; manual.ed = null; manual.buscarModelo = ''; manual.cuaderno = '';
+    cambiarVista('escritos');
+    elegirJuicio(f);
+  }
+
+  function pintarEstudio() {
+    var v = estado.verEstudio, filas = v.filas;
+    var exptes = filas.map(function (f) { return f.e; });
+    var titulo = filas.length ? (function () { var n = {}; filas.forEach(function (f) { n[f.d] = 1; }); var k = Object.keys(n); return k.length === 1 ? k[0] : k.length + ' deudores'; })() : '';
+    contenido.appendChild(h('div', { class: 'botones', style: 'margin:0 0 10px' },
+      h('button', { class: 'btn', type: 'button', onclick: cerrarEstudio }, v.desdeListado ? '← Volver al listado' : '← Volver a la búsqueda')));
+    contenido.appendChild(h('h2', { class: 'titulo-listado', text: '✦ Estudio con Claude · ' + titulo }));
+
+    var enCurso = estudioEnCurso && mismosExptes(estudioEnCurso.exptes, exptes) ? estudioEnCurso : null;
+    var est = enCurso && enCurso.est || (!enCurso && v.previo && mismosExptes(v.previo.juicios.map(function (j) { return j.e; }), exptes) ? v.previo : null) || (enCurso ? null : v.previo);
+
+    if (!estado.cfg) { contenido.appendChild(h('p', { class: 'alerta', text: 'Configurá la app primero (engranaje).' })); return; }
+    if (filas.length > Estudio.MAX_JUICIOS) {
+      contenido.appendChild(h('p', { class: 'alerta', text: 'Son ' + filas.length + ' juicios: el estudio admite hasta ' + Estudio.MAX_JUICIOS + '. Armá un listado más chico.' }));
+      return;
+    }
+
+    // Qué se va a estudiar y cuánto sale
+    var costo = Estudio.estimadoUsd(filas.length).toFixed(2).replace('.', ',');
+    var btnPedir = h('button', { class: 'btn primario', type: 'button', disabled: enCurso && !enCurso.est && !enCurso.error ? true : null, onclick: function () { pedirEstudio(filas); } },
+      est ? '✦ Hacer un estudio nuevo (aprox. US$ ' + costo + ')' : '✦ Estudiar con Claude (aprox. US$ ' + costo + ')');
+    contenido.appendChild(h('details', { class: 'panel est-incluye', open: est ? null : 'open' },
+      h('summary', null, h('b', { text: filas.length + (filas.length === 1 ? ' juicio' : ' juicios') + ' · total ' + Estudio.pesos(filas.reduce(function (s, f) { return s + (typeof f.i === 'number' ? f.i : 0); }, 0)) })),
+      h('ul', { class: 'est-lista' }, filas.map(function (f) { return h('li', { text: 'Expte. ' + f.e + ' · ' + (f.d || '') + ' · ' + (f.g || 'sin estado') + ' · ' + Estudio.pesos(f.i) }); })),
+      h('p', { class: 'ayuda chica', text: 'Claude (Opus 5.5) lee el MAESTRO y los últimos movimientos del SAE de cada juicio, hace una ficha por juicio y arma un plan de acción. Tarda uno o dos minutos; el costo sale de los créditos mensuales de la API. Queda guardado en Drive (ESTUDIOS DE DEUDORES).' }),
+      h('div', { class: 'botones' }, btnPedir)));
+
+    if (enCurso && !enCurso.est) {
+      contenido.appendChild(enCurso.error ? h('p', { class: 'alerta', text: '✗ ' + enCurso.error })
+        : h('p', { class: 'cargando-txt est-trabajando', text: enCurso.paso + ' (tarda uno o dos minutos; podés seguir usando la app)' }));
+      if (!enCurso.error) return;
+    }
+    if (v.cargandoPrevio && !est) contenido.appendChild(h('p', { class: 'ayuda chica', text: 'Buscando si ya hay un estudio guardado…' }));
+    if (!est) return;
+    if (!enCurso && est === v.previo && !mismosExptes(est.juicios.map(function (j) { return j.e; }), exptes))
+      contenido.appendChild(h('p', { class: 'alerta', text: 'Este es el último estudio guardado del deudor, del ' + est.fecha + ': tenía otros juicios (' + est.juicios.length + '). Para incluir los de ahora, hacé un estudio nuevo.' }));
+    contenido.appendChild(h('div', { class: 'botones acciones-listado' },
+      h('button', { class: 'btn', type: 'button', onclick: function () { Impresion.estudio(est); } }, iconoImpresora(), 'Imprimir / PDF'),
+      h('button', { class: 'btn', type: 'button', onclick: function () { copiar(Estudio.texto(est), 'Estudio copiado'); } }, 'Copiar como texto')));
+    var cont = h('div', { class: 'estudio' });
+    contenido.appendChild(cont);
+    Estudio.pintar(cont, est, { h: h, modelos: Modelos.MODELOS, verJuicio: function (e) { estado.verEstudio = null; verJuicio(e); },
+                                 armarEscrito: armarEscritoDesdeEstudio });
+  }
+
+  /** Tildados que ya no están en el MAESTRO (p. ej. se corrigió el número): se avisa y se pueden sacar. */
+  function lineaPerdidos(perdidos) {
+    return h('p', { class: 'alerta' }, 'No encuentro en el MAESTRO: ' + perdidos.join(', ') + '. ',
+      h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); perdidos.forEach(function (e) { tildar(e, false); }); render(); }, text: 'Sacarlos del listado' }));
   }
 
   function recordar(expte) {
@@ -267,7 +538,9 @@
     det.appendChild(h('div', { class: 'botones', style: 'margin:4px 0 8px' }, btnImp,
       h('button', { class: 'btn', type: 'button', onclick: function () { nuevoAgenda({ e: f.e, d: f.d }); } }, 'Agendar'),
       h('button', { class: 'btn', type: 'button', onclick: function () { nuevoSeguido({ e: f.e, d: f.d }); } }, 'Seguir'),
-      h('button', { class: 'btn', type: 'button', onclick: function () { abrirEnHonorarios(f.e); } }, 'Abrir en Honorarios')));
+      h('button', { class: 'btn', type: 'button', onclick: function () { abrirEnHonorarios(f.e); } }, 'Abrir en Honorarios'),
+      h('button', { class: 'btn', type: 'button', title: 'Claude estudia todos los juicios de este deudor (MAESTRO + SAE) y propone qué hacer',
+                    onclick: function () { abrirEstudio(Estudio.juiciosDelDeudor(estado.filas, f.e)); } }, '✦ Estudio del deudor (Claude)')));
     var enHon = hon.datos && hon.pin ? filasEnHon(hon.datos, f.e) : [];
     if (enHon.length) det.appendChild(h('div', { class: 'ayuda chica', style: 'margin:-4px 0 8px', text: '$ En HONORARIOS: fila ' + enHon.join(', ') }));
     var listasDe = seg.datos ? Seguimientos.activos(seg.datos).filter(function (s) { return s.e === f.e; })
@@ -720,7 +993,9 @@
     $('agenda').hidden = v !== 'agenda';
     $('seguimientos').hidden = v !== 'seguimientos';
     $('tablero').hidden = v !== 'tablero';
+    if (v !== 'buscar') { estado.verListado = false; estado.verEstudio = null; }
     actualizarBarraAcciones();
+    actualizarBarraListado();
     actualizarAlertasAgenda();
     if (v === 'firmar') cargarFirmar();
     else if (v === 'escritos') pintarEscritos();
@@ -3749,6 +4024,7 @@
     cargarSeg();
     $('btn-presentados').addEventListener('click', marcarPresentados);
     $('btn-imprimir-lote').addEventListener('click', imprimirLote);
+    $('btn-ver-listado').addEventListener('click', abrirListado);
     $('doc-imprimir').addEventListener('click', function () { if (estado.doc) Impresion.documentoSae(estado.doc.titulo, estado.doc.texto, estado.doc.f); });
     ['pointerdown', 'keydown', 'scroll'].forEach(function (ev) { $('honorarios').addEventListener(ev, usoHon, { passive: true }); });
     $('btn-honorarios').addEventListener('click', function (ev) {
