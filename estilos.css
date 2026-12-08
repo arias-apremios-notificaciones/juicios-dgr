@@ -614,3 +614,18 @@ body.con-barra-listado main#contenido { padding-bottom: 96px; }
 .est-pedido { border-left: 3px solid var(--enfasis); padding: 4px 0 4px 10px; margin: 8px 0; }
 .est-respuesta { white-space: pre-wrap; font-size: 15px; line-height: 1.45; margin-top: 4px; }
 .btn.escuchando { background: var(--e-rojo-bg); color: var(--e-rojo-tx); border-color: var(--e-rojo-tx); }
+
+/* Dictar y editar escritos con la voz o con Claude (pedido 6 (c), 08/12/2026) */
+.red-panel summary { cursor: pointer; }
+.red-parrafo { display: flex; gap: 8px; width: 100%; text-align: left; background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; font: inherit; line-height: 1.45; cursor: pointer; color: var(--texto); }
+.red-parrafo:hover { border-color: var(--azul-claro); }
+.red-parrafo.elegido { border-color: var(--azul); box-shadow: 0 0 0 2px var(--e-azul-bg); }
+.red-titulo { font-weight: 600; }
+.red-num { flex: none; min-width: 2.2em; opacity: .65; font-size: .85em; font-weight: 600; }
+.red-acciones { margin: 4px 0 2px 2.8em; }
+.red-editor, .red-propuesta, .red-completo { margin: 6px 0 4px; padding: 10px; border-radius: 8px; background: var(--fondo); border: 1px solid var(--borde); }
+.red-completo { margin-bottom: 10px; }
+.red-antes, .red-despues { padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
+.red-antes { background: var(--e-rojo-bg); color: var(--e-rojo-tx); text-decoration: line-through; }
+.red-despues { background: var(--e-verde-bg); color: var(--e-verde-tx); }
+.red-antes p, .red-despues p { margin: 4px 0; }

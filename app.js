@@ -466,7 +466,7 @@
   function armarEscritoDesdeEstudio(id, e) {
     var f = filaDe(e) || estado.filas.filter(function (x) { return Buscador.exptesDe(x.e)[0] === Buscador.exptesDe(e)[0]; })[0];
     if (!f) { aviso('No encuentro el Expte. ' + e + ' en el MAESTRO'); return; }
-    manual.tipo = id; manual.ed = null; manual.buscarModelo = ''; manual.cuaderno = '';
+    manual.tipo = id; manual.ed = null; manual.previa = null; manual.buscarModelo = ''; manual.cuaderno = '';
     cambiarVista('escritos');
     elegirJuicio(f);
   }
@@ -3673,6 +3673,161 @@
     caja.appendChild(h('div', { class: 'botones' }, btn));
   }
 
+  // ───────── Dictar y editar con la voz o con Claude (pedido 6 (c), 08/12/2026; lógica en app/redactar.js, servidor en RedactarSrv.gs) ─────────
+  // Se toca el título o un párrafo → Cambiar / Agregar abajo / Borrar. "Tal cual lo dicto" arregla puntuación y mayúsculas acá;
+  // "Que lo redacte Claude" lo escribe en el servidor. Antes y después, Aceptar o Deshacer. Vale solo para este escrito.
+  function panelRedactar(ed, f, p, m) {
+    var R = ed.red || (ed.red = { sel: null, accion: '', texto: '', propuesta: null, cargando: false, error: '', completo: '', resCompleto: null });
+    ed.historial = ed.historial || [];
+    var lista = Redactar.partir(ed.cuerpo);
+    function repintar() { if (manual.ed === ed) pintarEleccion(); }
+    function limpiar() { R.sel = null; R.accion = ''; R.texto = ''; R.propuesta = null; R.error = ''; }
+    function guardarHistorial() { ed.historial.push({ titulo: ed.titulo, cuerpo: ed.cuerpo }); if (ed.historial.length > 30) ed.historial.shift(); }
+    function elegir(i, accion) { limpiar(); R.sel = i; R.accion = accion || ''; repintar(); }
+    function juicio() { return { e: f.e, cuaderno: manual.cuaderno || '', caratula: (p.sae && p.sae.caratula) || '' }; }
+    function indice() { return R.sel === 'F' ? lista.length - 1 : R.sel; }   // 'F' = después del último párrafo (-1 si no hay ninguno)
+
+    function talCual() {
+      var ps = Redactar.talCual(R.texto);
+      if (!ps.length) { R.error = 'Escribí o dictá el texto primero.'; repintar(); return; }
+      if (R.accion === 'titulo') ps = [ps.join(' ').replace(/\.$/, '').toUpperCase()];
+      var c = Redactar.controlar(ps);
+      if (!c.ok) { R.error = c.error; repintar(); return; }
+      R.error = ''; R.propuesta = { accion: R.accion, indice: indice(), parrafos: ps, avisos: c.avisos, modo: 'Tal cual lo dictaste' };
+      repintar();
+    }
+    function conClaude() {
+      if (!R.texto.trim()) { R.error = 'Decile a Claude qué querés (escribilo o dictalo).'; repintar(); return; }
+      R.cargando = true; R.error = ''; repintar();
+      apiPost(Object.assign({ a: 'redactar', accion: R.accion, indice: indice(), titulo: ed.titulo, parrafos: lista, instruccion: R.texto,
+                              nombreEscrito: m.nombre || manual.tipo }, juicio())).then(function (r) {
+        R.cargando = false;
+        if (!r.ok) throw new Error(r.error || 'Claude no pudo redactarlo');
+        var ps = R.accion === 'titulo' ? [r.parrafos.join(' ').replace(/\.$/, '')] : r.parrafos;
+        R.propuesta = { accion: R.accion, indice: indice(), parrafos: ps, avisos: r.avisos || [], modo: 'Redactado por Claude', usd: r.uso && r.uso.usd };
+        repintar();
+      }).catch(function (e) { R.cargando = false; R.error = traducirError(e); repintar(); });
+    }
+    function aceptar() {
+      var x = R.propuesta;
+      guardarHistorial();
+      if (x.accion === 'titulo') ed.titulo = x.parrafos[0];
+      else ed.cuerpo = Redactar.aplicar(lista, x).join('\n\n');
+      limpiar(); repintar();
+      aviso('Cambio hecho (solo en este escrito)');
+    }
+    function borrar(i) {
+      guardarHistorial();
+      ed.cuerpo = Redactar.aplicar(lista, { accion: 'borrar', indice: i }).join('\n\n');
+      limpiar(); repintar();
+      aviso('Párrafo borrado. "Deshacer el último cambio" lo vuelve a poner.');
+    }
+    function deshacerUltimo() {
+      var u = ed.historial.pop();
+      if (!u) return;
+      ed.titulo = u.titulo; ed.cuerpo = u.cuerpo; limpiar(); repintar();
+    }
+
+    // Editor: qué decir (escrito o dictado) y las dos formas
+    function editor() {
+      if (R.propuesta) {
+        var x = R.propuesta, antes = x.accion === 'titulo' ? [ed.titulo] : x.accion === 'cambiar' ? [lista[x.indice]] : [];
+        return h('div', { class: 'red-propuesta' },
+          h('div', { class: 'ayuda chica', text: x.modo + (x.usd ? ' · costo US$ ' + x.usd.toFixed(3).replace('.', ',') : '') + ':' }),
+          antes.length ? h('div', { class: 'red-antes' }, h('b', { text: 'Antes' }), antes.map(function (t) { return h('p', { text: t }); })) : null,
+          h('div', { class: 'red-despues' }, h('b', { text: x.accion === 'agregar' ? 'Párrafo nuevo' : 'Después' }), x.parrafos.map(function (t) { return h('p', { text: t }); })),
+          (x.avisos || []).length ? h('div', { class: 'alerta' }, h('b', { text: 'Revisá: ' }), x.avisos.join(' · ')) : null,
+          h('div', { class: 'botones' },
+            h('button', { class: 'btn primario', type: 'button', onclick: aceptar }, '✓ Aceptar'),
+            h('button', { class: 'btn', type: 'button', onclick: function () { R.propuesta = null; repintar(); } }, 'Deshacer (volver a decirlo)'),
+            h('button', { class: 'btn', type: 'button', onclick: function () { limpiar(); repintar(); } }, 'Cancelar')));
+      }
+      var campo = h('textarea', { class: 'campo-form', rows: '4', maxlength: String(Redactar.MAX_INSTRUCCION),
+        placeholder: R.accion === 'titulo' ? 'Ej.: que diga que pido se libre oficio al Registro Inmobiliario'
+                   : R.accion === 'agregar' ? 'Dictá el párrafo tal cual, o la idea para que la redacte Claude. Ej.: agregá que se libre oficio al Banco Macro para que informe saldos'
+                   : 'Dictá cómo tiene que quedar, o qué cambiar. Ej.: cambiá el monto por el de la planilla y agregá que es con más intereses' });
+      campo.value = R.texto;
+      campo.addEventListener('input', function () { R.texto = campo.value; });
+      setTimeout(function () { campo.focus(); }, 30);
+      return h('div', { class: 'red-editor' },
+        h('div', { class: 'etiqueta', text: R.accion === 'titulo' ? 'Nuevo título' : R.accion === 'agregar' ? 'Párrafo nuevo' : 'Cómo tiene que quedar' }),
+        campo,
+        h('div', { class: 'botones', style: 'margin:6px 0' }, botonDictar(campo, function () { R.texto = campo.value; })),
+        R.error ? h('p', { class: 'error', text: R.error }) : null,
+        R.cargando ? h('p', { class: 'cargando-txt', text: 'Claude está redactando… (unos segundos)' }) : null,
+        h('div', { class: 'botones' },
+          h('button', { class: 'btn', type: 'button', disabled: R.cargando || null, onclick: talCual, title: 'Tus palabras, con la puntuación y las mayúsculas arregladas (sin Claude, sin costo). Dictá "coma", "punto", "punto y aparte"…' }, 'Tal cual lo dicto'),
+          h('button', { class: 'btn primario', type: 'button', disabled: R.cargando || null, onclick: conClaude, title: 'Decís la idea y Claude la escribe como escrito judicial (Opus 5.5, centavos de dólar)' }, '✦ Que lo redacte Claude'),
+          h('button', { class: 'btn', type: 'button', disabled: R.cargando || null, onclick: function () { limpiar(); repintar(); } }, 'Cancelar')));
+    }
+
+    // Escrito completo con Claude (solo en el genérico): sugiere un modelo si sirve; si no, redacta el genérico para revisar.
+    function completo() {
+      var campo = h('textarea', { class: 'campo-form', rows: '3', maxlength: String(Redactar.MAX_INSTRUCCION),
+        placeholder: 'Ej.: pedí que se libre oficio a la Dirección de Catastro para que informe los inmuebles del demandado, porque no hay embargo trabado' });
+      campo.value = R.completo;
+      campo.addEventListener('input', function () { R.completo = campo.value; });
+      var res = R.resCompleto;
+      var pedir = function () {
+        if (!R.completo.trim()) { aviso('Decile a Claude qué escrito necesitás'); return; }
+        R.cargandoCompleto = true; R.resCompleto = null; repintar();
+        apiPost(Object.assign({ a: 'redactar', accion: 'escrito', instruccion: R.completo }, juicio())).then(function (r) {
+          R.cargandoCompleto = false;
+          if (!r.ok) throw new Error(r.error || 'Claude no pudo redactarlo');
+          R.resCompleto = r; repintar();
+        }).catch(function (e) { R.cargandoCompleto = false; aviso(traducirError(e)); repintar(); });
+      };
+      return h('div', { class: 'red-completo' },
+        h('b', { text: 'Escrito completo con Claude' }),
+        h('div', { class: 'ayuda chica', text: 'Decile qué escrito necesitás. Si un modelo de la app sirve, te lo sugiere; si no, redacta un escrito genérico para que lo revises.' }),
+        campo,
+        h('div', { class: 'botones', style: 'margin:6px 0' }, botonDictar(campo, function () { R.completo = campo.value; }),
+          h('button', { class: 'btn primario', type: 'button', disabled: R.cargandoCompleto || null, onclick: pedir }, '✦ Que lo redacte Claude')),
+        R.cargandoCompleto ? h('p', { class: 'cargando-txt', text: 'Claude está redactando el escrito… (puede tardar medio minuto)' }) : null,
+        res && res.modeloId ? h('div', { class: 'panel caja-ok' },
+          h('b', { text: 'Claude sugiere el modelo: ' + Modelos.MODELOS[res.modeloId].nombre }), h('div', { class: 'ayuda chica', text: res.porque }),
+          h('button', { class: 'btn', type: 'button', onclick: function () {
+            manual.tipo = res.modeloId; manual.ed = null; manual.previa = null; manual.buscarModelo = '';
+            pintarEscritos(); elegirJuicio(f);
+          } }, 'Usar ese modelo')) : null,
+        res ? h('div', { class: 'red-propuesta' },
+          h('div', { class: 'ayuda chica', text: 'Escrito genérico redactado por Claude' + (res.uso ? ' · costo US$ ' + res.uso.usd.toFixed(3).replace('.', ',') : '') + ':' }),
+          h('div', { class: 'red-despues' }, h('b', { text: res.titulo }), res.parrafos.map(function (t) { return h('p', { text: t }); })),
+          (res.avisos || []).length ? h('div', { class: 'alerta' }, h('b', { text: 'Revisá: ' }), res.avisos.join(' · ')) : null,
+          h('div', { class: 'botones' },
+            h('button', { class: 'btn primario', type: 'button', onclick: function () {
+              guardarHistorial(); ed.titulo = res.titulo; ed.cuerpo = res.parrafos.join('\n\n'); R.resCompleto = null; limpiar(); repintar();
+              aviso('Listo: revisalo párrafo por párrafo antes de generar');
+            } }, '✓ Usar este texto'),
+            h('button', { class: 'btn', type: 'button', onclick: function () { R.resCompleto = null; repintar(); } }, 'Descartar'))) : null);
+    }
+
+    var items = [];
+    items.push(h('button', { class: 'red-parrafo red-titulo' + (R.sel === 'T' ? ' elegido' : ''), type: 'button', onclick: function () { elegir('T', 'titulo'); } },
+      h('span', { class: 'red-num', text: 'Título' }), h('span', { text: ed.titulo || '(sin título)' })));
+    if (R.sel === 'T') items.push(editor());
+    lista.forEach(function (t, i) {
+      items.push(h('button', { class: 'red-parrafo' + (R.sel === i ? ' elegido' : ''), type: 'button', onclick: function () { elegir(i, ''); } },
+        h('span', { class: 'red-num', text: String(i + 1) }), h('span', { text: t })));
+      if (R.sel === i && !R.accion) items.push(h('div', { class: 'botones red-acciones' },
+        h('button', { class: 'btn chico', type: 'button', onclick: function () { elegir(i, 'cambiar'); } }, 'Cambiar este párrafo'),
+        h('button', { class: 'btn chico', type: 'button', onclick: function () { elegir(i, 'agregar'); } }, 'Agregar un párrafo abajo'),
+        h('button', { class: 'btn chico', type: 'button', onclick: function () { borrar(i); } }, 'Borrar este párrafo')));
+      if (R.sel === i && R.accion) items.push(editor());
+    });
+    items.push(h('div', { class: 'botones', style: 'margin-top:6px' },
+      h('button', { class: 'btn chico', type: 'button', onclick: function () { limpiar(); R.sel = 'F'; R.accion = 'agregar'; repintar(); } },
+        lista.length ? '+ Agregar un párrafo al final' : '+ Escribir el primer párrafo'),
+      ed.historial.length ? h('button', { class: 'btn chico', type: 'button', onclick: deshacerUltimo }, '↶ Deshacer el último cambio') : null));
+    if (R.sel === 'F') items.push(editor());
+    return h('details', { class: 'panel red-panel', open: R.sel !== null || m.generico || ed.historial.length ? 'open' : null },
+      h('summary', null, h('b', { text: '✦ Dictar y editar (con tu voz o con Claude)' })),
+      h('p', { class: 'ayuda chica', text: 'Tocá el título o un párrafo: podés cambiarlo, agregar uno abajo o borrarlo, dictando o escribiendo. ' +
+        '"Tal cual lo dicto" pone tus palabras con la puntuación arreglada; "Que lo redacte Claude" escribe la idea en lenguaje de escrito. Los cambios valen solo para este escrito: el modelo no se toca.' }),
+      m.generico ? completo() : null,
+      items);
+  }
+
   /** Modelo sellado: encabezado, carátula y Nº salen del juicio; título y cuerpo se editan acá antes de generar. */
   function pintarModelo(caja, tarjeta, f, p) {
     var m = p.modelo;
@@ -3848,6 +4003,7 @@
       m.generico ? null : h('div', { class: 'botones', style: 'margin-top:8px' }, agregados, volver),
       m.generico ? null : h('p', { class: 'ayuda chica', text: 'Encabezado, carátula, comparecencia y cierre los pone el sistema. Los cambios valen solo para este escrito: el modelo queda como está.' })));
 
+    caja.appendChild(panelRedactar(ed, f, p, m));
     var btn = h('button', { class: 'btn primario', type: 'button', disabled: manual.generando }, manual.generando ? 'Generando…' : 'Generar escrito');
     btn.addEventListener('click', function () {
       var parrafos = ed.cuerpo.split(/\n\s*\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
