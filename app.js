@@ -3075,35 +3075,49 @@
     avisoSubirDrive();
   }
 
-  // ───────── Recordatorio semanal: subir al Drive lo guardado en la PC del trabajo (ahí no se puede sincronizar el Drive) ─────────
-  // Es una tarea de la Agenda que se repite todas las semanas: "Ya lo subí" la marca cumplida y queda igual en la PC y en el teléfono.
-  var SUBIR_DRIVE = { id: 'subir-drive', desdeDia: 4,   // días después del lunes: 4 = viernes
-    item: { tipo: 'RECURRENTE', frecuencia: 'SEMANAL', titulo: 'Subir al Drive los archivos de la PC del trabajo',
-            notas: 'Facturas, escritos hechos en Word y guardados en la PC, y PDF firmados.' } };
+  // ───────── Recordatorio MENSUAL: subir al Drive lo del mes anterior guardado en la PC del trabajo (ahí no se puede sincronizar el Drive) ─────────
+  // Era semanal; Carlos lo pasó a mensual el 14/12/2026: al empezar cada mes sube de una vez todo lo del mes vencido.
+  // Es una tarea de la Agenda que se repite: "Ya lo subí" la marca cumplida y queda igual en la PC y en el teléfono.
+  var SUBIR_DRIVE = { id: 'subir-drive',
+    item: { tipo: 'RECURRENTE', frecuencia: 'MENSUAL', titulo: 'Subir al Drive los archivos del mes anterior (PC del trabajo)',
+            notas: 'Al empezar cada mes: facturas, escritos en Word y PDF firmados del mes anterior. Usá "Subir solo lo que falta".' } };
 
   function itemSubirDrive() {
     return ((agenda.datos && agenda.datos.items) || []).filter(function (x) { return x.id === SUBIR_DRIVE.id && x.estado !== 'BORRADO'; })[0] || null;
   }
 
-  /** Lo agrega a la Agenda la primera vez. Si Carlos lo borra, no vuelve a aparecer. */
+  /** Lo agrega a la Agenda la primera vez (si Carlos lo borra, no vuelve). Si todavía es el semanal de antes, lo pasa a mensual. */
   function asegurarSubirDrive() {
-    if (itemSubirDrive() || leer(LS.drive)) return;
+    var it = itemSubirDrive();
+    if (it && it.frecuencia !== SUBIR_DRIVE.item.frecuencia && !subirDriveMigrado) {
+      subirDriveMigrado = true;
+      var nuevoIt = Object.assign({}, it, SUBIR_DRIVE.item);
+      mandar({ a: 'agendaGuardar', item: nuevoIt, nuevo: false, creado: hoyInput() }, 'Recordatorio del Drive: pasa a mensual')
+        .then(function (d) {
+          if (d) recibirAgenda(d);
+          else agendaLocal(function (items) { return items.map(function (y) { return y.id === it.id ? Object.assign({}, y, SUBIR_DRIVE.item) : y; }); });
+          avisoSubirDrive();
+        }).catch(function () { subirDriveMigrado = false; });
+      return;
+    }
+    if (it || leer(LS.drive)) return;
     guardar(LS.drive, hoyInput());
-    mandar({ a: 'agendaGuardar', item: Object.assign({ id: SUBIR_DRIVE.id }, SUBIR_DRIVE.item), nuevo: true, creado: hoyInput() }, 'Recordatorio semanal del Drive')
+    mandar({ a: 'agendaGuardar', item: Object.assign({ id: SUBIR_DRIVE.id }, SUBIR_DRIVE.item), nuevo: true, creado: hoyInput() }, 'Recordatorio mensual del Drive')
       .then(function (d) {
         if (d) recibirAgenda(d);
         else agendaLocal(function (items) { return items.concat([Object.assign({ id: SUBIR_DRIVE.id, estado: 'PENDIENTE', creado: hoyInput(), ultHecho: '' }, SUBIR_DRIVE.item)]); });
         if (estado.vista === 'agenda' && !agenda.form) pintarAgenda();
       }).catch(function () { localStorage.removeItem(LS.drive); });
   }
+  var subirDriveMigrado = false;
 
-  /** Aparece desde el viernes si esta semana no se marcó; si la semana pasada tampoco, aparece todos los días. */
+  /** Aparece desde el día 1 si este mes todavía no se marcó; si tampoco se marcó el mes pasado, dice que quedó pendiente. */
   function subirDrivePendiente(it, hoy) {
     if (!it) return null;
-    var lunes = Agenda.periodo('SEMANAL', hoy), ult = it.ultHecho || '';
-    if (ult >= lunes) return null;
-    if (!ult || ult < Agenda.sumarDias(lunes, -7)) return { atrasado: !!ult };
-    return Agenda.diasEntre(lunes, hoy) >= SUBIR_DRIVE.desdeDia ? { atrasado: false } : null;
+    var mes = hoy.slice(0, 7) + '-01', ult = it.ultHecho || '';
+    if (ult >= mes) return null;
+    var mesPasado = Agenda.sumarDias(mes, -1).slice(0, 7) + '-01';
+    return { atrasado: !!ult && ult < mesPasado, mesAnterior: Subir.nombreMes(Agenda.sumarDias(mes, -1).slice(0, 7)) };
   }
 
   function avisoSubirDrive() {
@@ -3114,8 +3128,8 @@
     b.textContent = '';
     if (!p) return;
     b.appendChild(h('div', { class: 'aviso-drive-texto' },
-      h('b', { text: p.atrasado ? '📤 Quedó pendiente de la semana pasada: ' : '📤 Recordatorio semanal: ' }),
-      'subí al Drive lo guardado en la PC del trabajo: facturas, escritos en Word y PDF firmados.' + (it.ultHecho ? ' Última vez: ' + Agenda.dmy(it.ultHecho) + '.' : '')));
+      h('b', { text: p.atrasado ? '📤 Quedó pendiente del mes pasado: ' : '📤 Recordatorio mensual: ' }),
+      'subí al Drive todo lo de ' + p.mesAnterior + ' que quedó en la PC del trabajo: facturas, escritos en Word y PDF firmados.' + (it.ultHecho ? ' Última vez: ' + Agenda.dmy(it.ultHecho) + '.' : '')));
     b.appendChild(h('div', { class: 'aviso-drive-botones' },
       h('button', { class: 'btn chico primario', type: 'button', onclick: function () { abrirSubirDrive(); } }, '📤 Subir solo lo que falta'),
       h('button', { class: 'btn chico', type: 'button', onclick: function () { marcarAgenda(it, 'HECHO', 'Anotado: archivos subidos al Drive'); } }, 'Ya lo subí'),
@@ -3195,7 +3209,7 @@
     var inArch = h('input', { type: 'file', multiple: true, hidden: true, onchange: function () { elegirParaSubir(this.files); } });
     var inDir = h('input', { type: 'file', multiple: true, hidden: true, onchange: function () { elegirParaSubir(this.files); } });
     inDir.setAttribute('webkitdirectory', '');
-    c.appendChild(h('p', { class: 'ayuda', text: 'Elegí TODOS los archivos del mes (o la carpeta entera): la app se fija qué hay en el Drive y sube solo los que faltan, cada uno a su carpeta. Antes de subir te muestra la lista.' }));
+    c.appendChild(h('p', { class: 'ayuda', text: 'Elegí TODOS los archivos del mes anterior (o la carpeta entera): la app se fija qué hay en el Drive y sube solo los que faltan, cada uno a su carpeta. Antes de subir te muestra la lista.' }));
     c.appendChild(h('div', { class: 'botones' }, inArch, inDir,
       h('button', { class: 'btn primario', type: 'button', disabled: subir.subiendo, onclick: function () { inArch.value = ''; inArch.click(); } }, '📄 Elegir archivos'),
       h('button', { class: 'btn', type: 'button', disabled: subir.subiendo, onclick: function () { inDir.value = ''; inDir.click(); } }, '📁 Elegir una carpeta entera')));
