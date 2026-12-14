@@ -97,10 +97,11 @@ var MailDeudor = (function () {
   function Buffer_len(s) { return typeof Buffer !== 'undefined' ? Buffer.byteLength(s) : new TextEncoder().encode(s).length; }
   function nombreAscii(n) { return String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, ''); }
 
-  /** {para?, asunto, cuerpo, adjunto?: {nombre, base64}} → texto del .eml (CRLF). */
+  /** {de?, para?, asunto, cuerpo, adjunto?: {nombre, base64}} → texto del .eml (CRLF). Sin "de", Outlook usa su cuenta. */
   function eml(m) {
     var limite = '----=_JuiciosDGR_' + Math.random().toString(36).slice(2, 12);
     var l = [];
+    if (m.de) l.push('From: ' + String(m.de).replace(/[\r\n]/g, ' ').trim());
     if (m.para) l.push('To: ' + String(m.para).replace(/[\r\n]/g, ' ').trim());
     l.push('Subject: ' + encabezado(String(m.asunto || '').replace(/[\r\n]+/g, ' ')), 'X-Unsent: 1', 'MIME-Version: 1.0');
     var texto = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', cortar76(b64(String(m.cuerpo || '').replace(/\r?\n/g, '\r\n')))];

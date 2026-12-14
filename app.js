@@ -650,6 +650,7 @@
     api({ a: 'mailDeudor', e: f.e }).then(function (d) {
       btn.disabled = false; caja.textContent = ''; caja.dataset.listo = '1';
       var t = MailDeudor.texto(d);
+      var de = h('input', { class: 'campo-form', type: 'email', value: d.remitente || '', placeholder: 'Tu correo oficial (si queda vacío, Outlook usa su cuenta)', 'aria-label': 'Remitente' });
       var para = h('input', { class: 'campo-form', type: 'email', placeholder: 'Mail del deudor (opcional: también lo podés poner en Outlook)', 'aria-label': 'Mail del deudor' });
       var asunto = h('input', { class: 'campo-form', value: t.asunto, 'aria-label': 'Asunto' });
       var cuerpo = h('textarea', { class: 'campo-form', rows: '14', 'aria-label': 'Texto del mail' });
@@ -701,7 +702,7 @@
           if (conMail) {
             var nom = nombreArchivo('.eml');
             dondeQuedo.appendChild(h('b', { text: '✓ Mail listo. Ahora tocá este botón para guardarlo en la compu:' }));
-            dondeQuedo.appendChild(h('div', { class: 'botones' }, enlaceGuardar(MailDeudor.eml({ para: para.value.trim(), asunto: asunto.value, cuerpo: cuerpo.value, adjunto: p }), nom, 'message/rfc822', '📩 Guardar "' + nom + '"')));
+            dondeQuedo.appendChild(h('div', { class: 'botones' }, enlaceGuardar(MailDeudor.eml({ de: de.value.trim(), para: para.value.trim(), asunto: asunto.value, cuerpo: cuerpo.value, adjunto: p }), nom, 'message/rfc822', '📩 Guardar "' + nom + '"')));
             dondeQuedo.appendChild(h('ol', null,
               h('li', { text: 'Se guarda en la carpeta "Descargas" (o el navegador te pregunta dónde guardarlo). También lo ves con Ctrl + J.' }),
               h('li', { text: 'Hacé doble clic en el archivo: Outlook lo abre como mail nuevo con la demanda adjunta. Si lo abre otro programa: clic derecho → "Abrir con" → Outlook.' }),
@@ -719,6 +720,7 @@
       caja.appendChild(h('div', { class: 'form-hon' },
         h('p', { class: 'ayuda chica', text: 'La app no manda el mail: lo mandás vos desde el correo oficial de Rentas. "Preparar el mail para Outlook" arma un archivo que guardás en la compu; Outlook lo abre como mail nuevo con todo cargado; ponés el destinatario (si falta) y tocás Enviar.' }),
         (d.avisos || []).map(function (a) { return h('div', { class: 'alerta', text: a }); }),
+        h('label', { class: 'ayuda chica', text: 'De (remitente)' }), de,
         h('label', { class: 'ayuda chica', text: 'Para' }), para,
         h('label', { class: 'ayuda chica', text: 'Asunto' }), asunto,
         h('label', { class: 'ayuda chica', text: 'Texto (lo podés corregir acá)' }), cuerpo,
