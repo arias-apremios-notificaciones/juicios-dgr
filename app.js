@@ -683,34 +683,41 @@
         return api({ a: 'demandaPdf', id: p.id }).then(function (r) { p.base64 = r.base64; p.nombre = r.nombre; return p; });
       }
       function nombreArchivo(ext) { return 'Mail ' + f.d.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) + ' ' + f.e.replace(/\//g, '-') + ext; }
-      var btnEml = h('button', { class: 'btn primario', type: 'button' }, '⬇ Bajar mail para Outlook (con la demanda)');
-      btnEml.addEventListener('click', function () {
-        btnEml.disabled = true;
-        traerPdf().then(function (p) {
-          btnEml.disabled = false;
-          exportarArchivo(MailDeudor.eml({ para: para.value.trim(), asunto: asunto.value, cuerpo: cuerpo.value, adjunto: p }), nombreArchivo('.eml'), 'message/rfc822');
-          dondeQuedo.hidden = false;
-          dondeQuedo.textContent = '';
-          dondeQuedo.appendChild(h('b', { text: '✓ Se bajó "' + nombreArchivo('.eml') + '". Para abrirlo en Outlook:' }));
-          dondeQuedo.appendChild(h('ol', null,
-            h('li', { text: 'Arriba a la derecha del navegador apareció la flecha de descargas (⬇): tocala y hacé clic en ese archivo. O apretá Ctrl + J (en la Mac, Cmd + Opción + L) para ver la lista de descargas.' }),
-            h('li', { text: 'Si no aparece ahí: está en la carpeta "Descargas" de la compu, con ese nombre.' }),
-            h('li', { text: 'Si se abre con otro programa: clic derecho sobre el archivo → "Abrir con" → Outlook.' })));
-        }).catch(function (e) { btnEml.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
-      });
+      // Dos pasos: "Preparar" trae la demanda del Drive y recién ahí aparece el enlace para guardar. El enlace lo toca
+      // Carlos (clic directo), así el navegador no frena la descarga por haber pasado tiempo desde el clic (14/12/2026).
       var dondeQuedo = h('div', { class: 'ok-deuda mail-bajado', hidden: true });
-      var btnPdf = h('button', { class: 'btn', type: 'button' }, '⬇ Bajar solo la demanda (PDF)');
-      btnPdf.addEventListener('click', function () {
-        btnPdf.disabled = true;
+      var enlaces = [];
+      function limpiarEnlaces() { enlaces.forEach(function (u) { URL.revokeObjectURL(u); }); enlaces = []; }
+      function enlaceGuardar(contenido, nombre, tipo, texto) {
+        var u = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+        enlaces.push(u);
+        return h('a', { class: 'btn primario', href: u, download: nombre, text: texto });
+      }
+      function pdfABytes(b64) { var bin = atob(b64), bytes = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return bytes; }
+      function preparar(boton, conMail) {
+        boton.disabled = true; dondeQuedo.hidden = false; dondeQuedo.textContent = 'Trayendo la demanda del Drive…';
         traerPdf().then(function (p) {
-          btnPdf.disabled = false;
-          var bin = atob(p.base64), bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          exportarArchivo(bytes, p.nombre, 'application/pdf');
-        }).catch(function (e) { btnPdf.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
-      });
+          boton.disabled = false; limpiarEnlaces(); dondeQuedo.textContent = '';
+          if (conMail) {
+            var nom = nombreArchivo('.eml');
+            dondeQuedo.appendChild(h('b', { text: '✓ Mail listo. Ahora tocá este botón para guardarlo en la compu:' }));
+            dondeQuedo.appendChild(h('div', { class: 'botones' }, enlaceGuardar(MailDeudor.eml({ para: para.value.trim(), asunto: asunto.value, cuerpo: cuerpo.value, adjunto: p }), nom, 'message/rfc822', '📩 Guardar "' + nom + '"')));
+            dondeQuedo.appendChild(h('ol', null,
+              h('li', { text: 'Se guarda en la carpeta "Descargas" (o el navegador te pregunta dónde guardarlo). También lo ves con Ctrl + J.' }),
+              h('li', { text: 'Hacé doble clic en el archivo: Outlook lo abre como mail nuevo con la demanda adjunta. Si lo abre otro programa: clic derecho → "Abrir con" → Outlook.' }),
+              h('li', { text: 'Si el navegador dice que el archivo se bloqueó: en la lista de descargas (Ctrl + J) elegí "Conservar".' })));
+          } else {
+            dondeQuedo.appendChild(h('b', { text: '✓ Demanda lista. Tocá este botón para guardarla en la compu:' }));
+            dondeQuedo.appendChild(h('div', { class: 'botones' }, enlaceGuardar(pdfABytes(p.base64), p.nombre, 'application/pdf', '📄 Guardar "' + p.nombre + '"')));
+          }
+        }).catch(function (e) { boton.disabled = false; dondeQuedo.textContent = ''; dondeQuedo.appendChild(h('span', { class: 'error', text: 'No se pudo: ' + traducirError(e) })); });
+      }
+      var btnEml = h('button', { class: 'btn primario', type: 'button' }, '✉ Preparar el mail para Outlook (con la demanda)');
+      btnEml.addEventListener('click', function () { preparar(btnEml, true); });
+      var btnPdf = h('button', { class: 'btn', type: 'button' }, '📄 Preparar solo la demanda (PDF)');
+      btnPdf.addEventListener('click', function () { preparar(btnPdf, false); });
       caja.appendChild(h('div', { class: 'form-hon' },
-        h('p', { class: 'ayuda chica', text: 'La app no manda el mail: lo mandás vos desde el correo oficial de Rentas. "Bajar mail para Outlook" baja un archivo que Outlook abre como mail nuevo con todo cargado; ponés el destinatario (si falta) y tocás Enviar.' }),
+        h('p', { class: 'ayuda chica', text: 'La app no manda el mail: lo mandás vos desde el correo oficial de Rentas. "Preparar el mail para Outlook" arma un archivo que guardás en la compu; Outlook lo abre como mail nuevo con todo cargado; ponés el destinatario (si falta) y tocás Enviar.' }),
         (d.avisos || []).map(function (a) { return h('div', { class: 'alerta', text: a }); }),
         h('label', { class: 'ayuda chica', text: 'Para' }), para,
         h('label', { class: 'ayuda chica', text: 'Asunto' }), asunto,
@@ -788,11 +795,14 @@
   function exportarArchivo(contenido, nombre, tipo) {
     var archivo = typeof File === 'function' ? new File([contenido], nombre, { type: tipo }) : null;
     if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
-      navigator.share({ files: [archivo], title: nombre }).catch(function () {});
+      navigator.share({ files: [archivo], title: nombre }).catch(function (e) { if (!e || e.name !== 'AbortError') bajar(); });
       return;
     }
-    var a = h('a', { href: URL.createObjectURL(new Blob([contenido], { type: tipo })), download: nombre });
-    document.body.appendChild(a); a.click(); a.remove();
+    bajar();
+    function bajar() {
+      var a = h('a', { href: URL.createObjectURL(new Blob([contenido], { type: tipo })), download: nombre });
+      document.body.appendChild(a); a.click(); a.remove();
+    }
   }
 
   function compartirTexto(texto, titulo) {
