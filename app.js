@@ -689,9 +689,16 @@
         traerPdf().then(function (p) {
           btnEml.disabled = false;
           exportarArchivo(MailDeudor.eml({ para: para.value.trim(), asunto: asunto.value, cuerpo: cuerpo.value, adjunto: p }), nombreArchivo('.eml'), 'message/rfc822');
-          aviso('Abrí el archivo bajado: Outlook lo abre como mail nuevo, con la demanda adjunta');
+          dondeQuedo.hidden = false;
+          dondeQuedo.textContent = '';
+          dondeQuedo.appendChild(h('b', { text: '✓ Se bajó "' + nombreArchivo('.eml') + '". Para abrirlo en Outlook:' }));
+          dondeQuedo.appendChild(h('ol', null,
+            h('li', { text: 'Arriba a la derecha del navegador apareció la flecha de descargas (⬇): tocala y hacé clic en ese archivo. O apretá Ctrl + J (en la Mac, Cmd + Opción + L) para ver la lista de descargas.' }),
+            h('li', { text: 'Si no aparece ahí: está en la carpeta "Descargas" de la compu, con ese nombre.' }),
+            h('li', { text: 'Si se abre con otro programa: clic derecho sobre el archivo → "Abrir con" → Outlook.' })));
         }).catch(function (e) { btnEml.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
       });
+      var dondeQuedo = h('div', { class: 'ok-deuda mail-bajado', hidden: true });
       var btnPdf = h('button', { class: 'btn', type: 'button' }, '⬇ Bajar solo la demanda (PDF)');
       btnPdf.addEventListener('click', function () {
         btnPdf.disabled = true;
@@ -713,7 +720,8 @@
         h('label', { class: 'ayuda chica' }, 'O elegí el PDF desde la compu: ', archivo),
         h('div', { class: 'botones' }, btnEml, btnPdf,
           h('button', { class: 'btn', type: 'button', onclick: function () { copiar(cuerpo.value, 'Texto copiado'); } }, 'Copiar el texto'),
-          h('button', { class: 'btn', type: 'button', onclick: function () { copiar(asunto.value, 'Asunto copiado'); } }, 'Copiar el asunto'))));
+          h('button', { class: 'btn', type: 'button', onclick: function () { copiar(asunto.value, 'Asunto copiado'); } }, 'Copiar el asunto')),
+        dondeQuedo));
     }).catch(function (e) {
       btn.disabled = false; caja.textContent = '';
       caja.appendChild(h('p', { class: 'error', text: 'No se pudo: ' + traducirError(e) }));
