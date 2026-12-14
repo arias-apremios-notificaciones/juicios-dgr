@@ -3117,8 +3117,172 @@
       h('b', { text: p.atrasado ? '📤 Quedó pendiente de la semana pasada: ' : '📤 Recordatorio semanal: ' }),
       'subí al Drive lo guardado en la PC del trabajo: facturas, escritos en Word y PDF firmados.' + (it.ultHecho ? ' Última vez: ' + Agenda.dmy(it.ultHecho) + '.' : '')));
     b.appendChild(h('div', { class: 'aviso-drive-botones' },
-      h('button', { class: 'btn chico primario', type: 'button', onclick: function () { marcarAgenda(it, 'HECHO', 'Anotado: archivos subidos al Drive'); } }, 'Ya lo subí'),
+      h('button', { class: 'btn chico primario', type: 'button', onclick: function () { abrirSubirDrive(); } }, '📤 Subir solo lo que falta'),
+      h('button', { class: 'btn chico', type: 'button', onclick: function () { marcarAgenda(it, 'HECHO', 'Anotado: archivos subidos al Drive'); } }, 'Ya lo subí'),
       h('a', { class: 'btn chico', href: 'https://drive.google.com/drive/my-drive', target: '_blank', rel: 'noopener' }, 'Abrir Drive ↗')));
+    var dest = h('div', { class: 'aviso-drive-destinos' });
+    b.appendChild(dest);
+    carpetasSubir().then(function (c) { pintarCarpetasSubir(dest, c); }).catch(function () { /* sin señal: queda "Abrir Drive" */ });
+  }
+
+  /** Enlace directo a cada carpeta del Drive donde va cada cosa (SubirDriveSrv.gs). Se pide una vez por día. */
+  var carpetasSubirMem = null;
+  function carpetasSubir() {
+    var hoy = hoyInput(), g = carpetasSubirMem || leer('jdgr.subirCarpetas');
+    if (g && g.dia === hoy) return Promise.resolve(g.c);
+    return api({ a: 'carpetasSubir' }).then(function (c) {
+      carpetasSubirMem = { dia: hoy, c: c };
+      guardar('jdgr.subirCarpetas', carpetasSubirMem);
+      return c;
+    });
+  }
+
+  // ───────── Subir al Drive SOLO lo que falta (14/12/2026): se eligen todos los archivos del mes y se suben los que no están ─────────
+  var subir = { items: [], existentes: {}, subiendo: false };
+
+  function abrirSubirDrive() {
+    var dlg = $('dlg-subir');
+    if (!subir.subiendo) { subir.items = []; subir.existentes = {}; subir.error = ''; subir.resultado = null; }
+    pintarSubir();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function leerComo(file, como) {
+    return new Promise(function (ok, mal) {
+      var r = new FileReader();
+      r.onload = function () { ok(r.result); };
+      r.onerror = function () { mal(r.error || new Error('No se pudo leer ' + file.name)); };
+      if (como === 'url') r.readAsDataURL(file); else r.readAsArrayBuffer(file);
+    });
+  }
+
+  /** Arma la lista con los archivos elegidos: destino, mes y si el PDF tiene firma digital. */
+  function elegirParaSubir(files) {
+    var l = Array.prototype.slice.call(files || []);
+    if (!l.length) return;
+    subir.items = []; subir.error = ''; subir.resultado = null; subir.cargando = 'Revisando ' + l.length + ' archivos…';
+    pintarSubir();
+    Promise.all(l.map(function (f) {
+      var it = { file: f, nombre: Subir.limpio(f.name), ruta: String(f.webkitRelativePath || '').split('/').slice(0, -1).join('/'), tam: f.size, mes: Subir.mesDe(f.lastModified || Date.now()) };
+      var esPdf = /\.pdf$/i.test(f.name) && f.size <= Subir.MAX_BYTES;
+      return (esPdf ? leerComo(f).then(function (buf) { it.firmado = Subir.pdfFirmado(new TextDecoder('latin1').decode(buf)); }).catch(function () { it.firmado = null; }) : Promise.resolve())
+        .then(function () { it.clave = Subir.clasificar(it).clave; it.motivo = Subir.clasificar(it).motivo; return it; });
+    })).then(function (items) {
+      subir.items = items;
+      return compararSubir();
+    }).catch(function (e) { subir.error = traducirError(e); }).then(function () { subir.cargando = ''; pintarSubir(); });
+  }
+
+  /** Pregunta al servidor qué hay en cada carpeta de destino y marca cuáles faltan. */
+  function compararSubir() {
+    var faltan = {};
+    subir.items.forEach(function (it) { if (it.clave) { var d = Subir.destino(it.clave, it.mes); if (!subir.existentes[d]) faltan[d] = true; } });
+    var lista = Object.keys(faltan);
+    var pedir = lista.length ? api({ a: 'subirLista', destinos: lista.join(',') }).then(function (r) {
+      Object.keys(r.destinos).forEach(function (d) { subir.existentes[d] = r.destinos[d]; });
+    }) : Promise.resolve();
+    return pedir.then(function () {
+      var arch = {};
+      Object.keys(subir.existentes).forEach(function (d) { arch[d] = subir.existentes[d].archivos || []; });
+      var res = Subir.comparar(subir.items, arch);
+      subir.items = res.map(function (x, i) { x.file = subir.items[i].file; x.marcado = x.estado === 'falta'; return x; });
+    });
+  }
+
+  function pintarSubir() {
+    var c = $('subir-cuerpo');
+    c.textContent = '';
+    var inArch = h('input', { type: 'file', multiple: true, hidden: true, onchange: function () { elegirParaSubir(this.files); } });
+    var inDir = h('input', { type: 'file', multiple: true, hidden: true, onchange: function () { elegirParaSubir(this.files); } });
+    inDir.setAttribute('webkitdirectory', '');
+    c.appendChild(h('p', { class: 'ayuda', text: 'Elegí TODOS los archivos del mes (o la carpeta entera): la app se fija qué hay en el Drive y sube solo los que faltan, cada uno a su carpeta. Antes de subir te muestra la lista.' }));
+    c.appendChild(h('div', { class: 'botones' }, inArch, inDir,
+      h('button', { class: 'btn primario', type: 'button', disabled: subir.subiendo, onclick: function () { inArch.value = ''; inArch.click(); } }, '📄 Elegir archivos'),
+      h('button', { class: 'btn', type: 'button', disabled: subir.subiendo, onclick: function () { inDir.value = ''; inDir.click(); } }, '📁 Elegir una carpeta entera')));
+    if (subir.cargando) c.appendChild(h('p', { class: 'ayuda', text: subir.cargando }));
+    if (subir.error) c.appendChild(h('div', { class: 'alerta', text: subir.error }));
+    if (!subir.items.length) return;
+
+    var faltan = subir.items.filter(function (x) { return x.estado === 'falta'; }).length;
+    var ya = subir.items.filter(function (x) { return x.estado === 'ya' || x.estado === 'repetido'; }).length;
+    var dist = subir.items.filter(function (x) { return x.estado === 'distinto'; }).length;
+    var no = subir.items.filter(function (x) { return x.estado === 'no'; }).length;
+    var marcados = subir.items.filter(function (x) { return x.marcado; });
+    c.appendChild(h('p', { class: 'subir-resumen' },
+      h('b', { text: faltan + ' para subir' }), ' · ' + ya + ' ya están en el Drive' + (dist ? ' · ' + dist + ' con el mismo nombre pero distinto tamaño' : '') + (no ? ' · ' + no + ' no se suben' : '')));
+
+    function fila(x) {
+      var d = subir.existentes[x.destino] || {};
+      var sel = h('select', { class: 'subir-destino', 'aria-label': 'Carpeta para ' + x.nombre, disabled: subir.subiendo, onchange: function () {
+        x.clave = this.value; x.marcado = false;
+        compararSubir().catch(function (e) { subir.error = traducirError(e); }).then(pintarSubir);
+      } });
+      Object.keys(Subir.DESTINOS).forEach(function (k) { var o = h('option', { value: k, text: Subir.DESTINOS[k] }); if (k === x.clave) o.selected = true; sel.appendChild(o); });
+      var estado = { falta: 'Falta', ya: 'Ya está', distinto: 'Ya hay uno con ese nombre (otro tamaño)', repetido: 'Elegido dos veces', no: x.motivo || 'No se sube' }[x.estado];
+      if (x.res) estado = x.res;
+      return h('li', { class: 'subir-fila ' + x.estado },
+        h('label', { class: 'subir-check' },
+          h('input', { type: 'checkbox', checked: !!x.marcado, disabled: subir.subiendo || x.estado === 'no' || x.estado === 'repetido', onchange: function () { x.marcado = this.checked; pintarSubir(); } }),
+          h('span', { class: 'subir-nombre', text: x.nombre })),
+        h('span', { class: 'subir-info' }, Subir.nombreMes(x.mes) + ' · ', x.estado === 'no' ? '' : sel, ' · ', h('b', { text: estado }),
+          d.ruta ? h('span', { class: 'subir-ruta', text: ' → ' + d.ruta }) : (d.existe === false && x.estado !== 'no' ? h('span', { class: 'subir-ruta', text: ' → la carpeta todavía no existe: se crea al subir' }) : null),
+          d.error ? h('span', { class: 'subir-ruta', text: ' · ' + d.error }) : null));
+    }
+    var porSubir = h('ul', { class: 'subir-lista' }), resto = h('ul', { class: 'subir-lista' });
+    subir.items.forEach(function (x) { (x.estado === 'falta' || x.estado === 'distinto' || x.res ? porSubir : resto).appendChild(fila(x)); });
+    if (porSubir.children.length) c.appendChild(porSubir);
+    if (resto.children.length) c.appendChild(h('details', { class: 'subir-resto' }, h('summary', { text: 'Ver los que ya están o no se suben (' + resto.children.length + ')' }), resto));
+
+    if (subir.resultado) c.appendChild(h('div', { class: 'alerta subir-ok', text: subir.resultado }));
+    var it = itemSubirDrive();
+    c.appendChild(h('div', { class: 'botones', style: 'margin-top:10px' },
+      h('button', { class: 'btn primario', type: 'button', disabled: subir.subiendo || !marcados.length, onclick: subirMarcados },
+        subir.subiendo ? 'Subiendo…' : '📤 Subir ' + marcados.length + (marcados.length === 1 ? ' archivo' : ' archivos')),
+      subir.resultado && it ? h('button', { class: 'btn', type: 'button', onclick: function () { marcarAgenda(it, 'HECHO', 'Anotado: archivos subidos al Drive'); $('dlg-subir').close(); } }, 'Marcar el recordatorio como hecho') : null));
+  }
+
+  function subirMarcados() {
+    var l = subir.items.filter(function (x) { return x.marcado; });
+    if (!l.length || subir.subiendo) return;
+    subir.subiendo = true; subir.resultado = null; subir.error = '';
+    var ok = 0, yaEstaban = 0, errores = 0;
+    pintarSubir();
+    l.reduce(function (p, x, i) {
+      return p.then(function () {
+        x.res = 'Subiendo… (' + (i + 1) + ' de ' + l.length + ')'; pintarSubir();
+        return leerComo(x.file, 'url').then(function (url) {
+          return apiPost({ a: 'subirArchivo', destino: x.destino, nombre: x.nombre, tipo: x.file.type || '', b64: String(url).split(',')[1] || '' });
+        }).then(function (r) {
+          if (r.ya) { yaEstaban++; x.res = '✓ Ya estaba'; } else { ok++; x.res = '✓ Subido'; }
+          x.marcado = false; x.estado = 'ya';
+          var d = subir.existentes[x.destino]; if (d) { d.archivos = (d.archivos || []).concat([{ n: x.nombre, s: x.tam }]); d.existe = true; d.ruta = d.ruta || r.ruta; }
+        }).catch(function (e) { errores++; x.res = '✗ ' + traducirError(e); });
+      });
+    }, Promise.resolve()).then(function () {
+      subir.subiendo = false;
+      subir.resultado = 'Listo: ' + ok + ' subidos' + (yaEstaban ? ', ' + yaEstaban + ' ya estaban' : '') + (errores ? ', ' + errores + ' con error (volvé a tocar Subir para reintentar)' : '') + '.';
+      l.forEach(function (x) { if (/^✗/.test(x.res || '')) x.marcado = true; });
+      pintarSubir();
+    });
+  }
+
+  function pintarCarpetasSubir(caja, c) {
+    caja.textContent = '';
+    function enlace(x) {
+      return h('li', null,
+        h('a', { class: 'btn chico', href: x.url, target: '_blank', rel: 'noopener' }, x.titulo + ' ↗'),
+        h('span', { class: 'aviso-drive-ruta', text: ' ' + x.que + (x.falta ? ' · no hay carpeta propia: se abre ' : ' → ') + x.ruta }));
+    }
+    caja.appendChild(h('div', { class: 'aviso-drive-sub', text: '📁 Dónde va cada cosa (abrí la carpeta y arrastrá los archivos):' }));
+    var ul = h('ul', { class: 'aviso-drive-lista' });
+    ul.appendChild(enlace(c.facturas));
+    caja.appendChild(ul);
+    (c.meses || []).forEach(function (m) {
+      caja.appendChild(h('div', { class: 'aviso-drive-sub', text: m.mes + (m.faltaMes ? ' (todavía no existe la carpeta del mes):' : ':') }));
+      var l = h('ul', { class: 'aviso-drive-lista' });
+      m.carpetas.forEach(function (x) { l.appendChild(enlace(x)); });
+      caja.appendChild(l);
+    });
   }
 
   function recibirAgenda(d) {
@@ -3327,7 +3491,8 @@
     var volver = function () { abrirGrupoAgenda(null); };
     if (abierto) cont.appendChild(cabeceraGrupo(abierto.nombre, volver));
     if (agenda.form) cont.appendChild(formAgenda(inh));
-    else cont.appendChild(h('div', { class: 'botones', style: 'margin-bottom:12px' }, h('button', { class: 'btn primario', type: 'button', onclick: function () { nuevoAgenda(); } }, '+ Agregar')));
+    else cont.appendChild(h('div', { class: 'botones', style: 'margin-bottom:12px' }, h('button', { class: 'btn primario', type: 'button', onclick: function () { nuevoAgenda(); } }, '+ Agregar'),
+      h('button', { class: 'btn', type: 'button', onclick: function () { abrirSubirDrive(); } }, '📤 Subir al Drive (solo lo que falta)')));
 
     if (!abierto) {
       var tarjetas = h('div', { class: 'tarjetas-grupo cuatro' });
@@ -4412,6 +4577,7 @@
     $('doc-cerrar').addEventListener('click', function () { $('dlg-doc').close(); });
     $('btn-ayuda').addEventListener('click', abrirAyuda);
     $('ayuda-cerrar').addEventListener('click', function () { $('dlg-ayuda').close(); });
+    $('subir-cerrar').addEventListener('click', function () { $('dlg-subir').close(); });
     $('ayuda-q').addEventListener('input', pintarAyuda);
     ['dlg-config', 'dlg-doc', 'dlg-ayuda'].forEach(function (id) {
       $(id).addEventListener('click', function (ev) { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });
