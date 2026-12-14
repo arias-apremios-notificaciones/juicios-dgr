@@ -167,8 +167,67 @@ var Redactar = (function () {
     return l;
   }
 
+  // ───────── Modelos propios ("Guardar como modelo nuevo", 08/12/2026; servidor en ModelosPropiosSrv.gs) ─────────
+  function normal(t) { return String(t || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function mismoNombre(a, b) { return normal(a) === normal(b); }
+  function escRe(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  /**
+   * Antes de guardar: el nombre del demandado, su CUIT y el Nº de expediente de ESTE juicio pasan a {DEMANDADO}, {CUIT} y {EXPTE},
+   * para que el modelo sirva para otros juicios (y no quede guardado el dato de un contribuyente). → { texto, cambios }
+   */
+  function sacarDatosDelJuicio(texto, f) {
+    var t = String(texto || ''), cambios = 0;
+    function cambiar(re, por) { t = t.replace(re, function () { cambios++; return typeof por === 'function' ? por.apply(null, arguments) : por; }); }
+    var d = String((f && f.d) || '').trim();
+    if (d.length >= 4) cambiar(new RegExp(escRe(d).replace(/\s+/g, '\\s+'), 'gi'), '{DEMANDADO}');
+    var c = String((f && f.c) || '').replace(/\D/g, '');
+    if (c.length === 11) cambiar(new RegExp(c.slice(0, 2) + '[-\\s.]?' + c.slice(2, 10) + '[-\\s.]?' + c.slice(10), 'g'), '{CUIT}');
+    var e = String((f && f.e) || '').trim();
+    if (e) cambiar(new RegExp('(^|[^\\d])' + escRe(e) + '(?![\\d/])', 'g'), function (m, a) { return a + '{EXPTE}'; });
+    return { texto: t, cambios: cambios };
+  }
+
+  /** Al usarlo: {DEMANDADO}, {CUIT} y {EXPTE} con los datos del juicio elegido (salvo que el modelo base ya los tenga como datos). */
+  function ponerDatosDelJuicio(texto, f, idsDeLaBase) {
+    var ids = idsDeLaBase || [], t = String(texto || '');
+    var datos = { DEMANDADO: (f && f.d) || '', CUIT: (f && f.c) || '', EXPTE: (f && f.e) || '' };
+    Object.keys(datos).forEach(function (k) { if (ids.indexOf(k) < 0 && datos[k]) t = t.split('{' + k + '}').join(datos[k]); });
+    return t;
+  }
+
+  /** Controla lo que se va a guardar. selladas = [{ id, nombre }] de los modelos de la app. → { ok, modelo } | { ok:false, error } */
+  function validarPropio(b, selladas) {
+    var nombre = String((b && b.nombre) || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 120);
+    var titulo = String((b && b.titulo) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    var cuerpo = partir((b && b.cuerpo) || '').join('\n\n');
+    var base = String((b && b.base) || '');
+    if (normal(nombre).length < 3) return { ok: false, error: 'Poné un nombre para el modelo (por ejemplo, "OFICIO A CATASTRO").' };
+    if (!cuerpo) return { ok: false, error: 'El escrito no tiene texto: no hay nada para guardar.' };
+    if (!(selladas || []).some(function (m) { return m.id === base; })) return { ok: false, error: 'No sé sobre qué modelo se apoya: volvé a elegirlo.' };
+    if ((selladas || []).some(function (m) { return mismoNombre(m.nombre, nombre); })) return { ok: false, error: 'Ese nombre es el de un modelo de la app: elegí otro.' };
+    if (cuerpo.length > 20000) return { ok: false, error: 'El texto es demasiado largo para un modelo.' };
+    var c = controlar([titulo, cuerpo]);
+    if (!c.ok) return { ok: false, error: c.error };
+    return { ok: true, modelo: { nombre: nombre, base: base, titulo: titulo, cuerpo: cuerpo, cierre: !!b.cierre, arca: !!b.arca }, avisos: c.avisos };
+  }
+
+  function propioParaApp(p) {
+    return { id: p.id, nombre: p.nombre, base: p.base, titulo: p.titulo, cuerpo: p.cuerpo, cierre: !!p.cierre, arca: !!p.arca, creado: p.creado || '', modificado: p.modificado || '' };
+  }
+
+  /** Buscador de modelos propios (cada palabra en el nombre, el título o el texto). */
+  function buscarPropios(lista, texto) {
+    var palabras = normal(texto).split(' ').filter(Boolean);
+    return (lista || []).filter(function (p) {
+      var donde = ' ' + normal(p.nombre + ' ' + p.titulo + ' ' + p.cuerpo);
+      return palabras.every(function (w) { return donde.indexOf(' ' + w) >= 0 || (w.length > 3 && donde.indexOf(w) >= 0); });
+    });
+  }
+
   return { talCual: talCual, controlar: controlar, pedidoParrafo: pedidoParrafo, pedidoEscrito: pedidoEscrito, revisar: revisar,
-           partir: partir, aplicar: aplicar, REGLAS: REGLAS, ESQ_PARRAFO: ESQ_PARRAFO, ESQ_ESCRITO: ESQ_ESCRITO, MAX_INSTRUCCION: MAX_INSTRUCCION };
+           partir: partir, aplicar: aplicar, mismoNombre: mismoNombre, sacarDatosDelJuicio: sacarDatosDelJuicio, ponerDatosDelJuicio: ponerDatosDelJuicio,
+           validarPropio: validarPropio, propioParaApp: propioParaApp, buscarPropios: buscarPropios, REGLAS: REGLAS, ESQ_PARRAFO: ESQ_PARRAFO, ESQ_ESCRITO: ESQ_ESCRITO, MAX_INSTRUCCION: MAX_INSTRUCCION };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Redactar;

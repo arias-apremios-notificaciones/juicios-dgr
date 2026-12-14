@@ -106,6 +106,7 @@
     estado.generado = datos.generado;
     estado.maestro = datos.maestro || null;
     estado.cuentaDgr = datos.cuentaDgr || null;
+    estado.modelosPropios = datos.modelosPropios || [];
     var b = $('btn-maestro');
     if (estado.maestro && estado.maestro.url) { b.href = estado.maestro.url; b.hidden = false; }
     actualizarBtnHon();
@@ -466,7 +467,7 @@
   function armarEscritoDesdeEstudio(id, e) {
     var f = filaDe(e) || estado.filas.filter(function (x) { return Buscador.exptesDe(x.e)[0] === Buscador.exptesDe(e)[0]; })[0];
     if (!f) { aviso('No encuentro el Expte. ' + e + ' en el MAESTRO'); return; }
-    manual.tipo = id; manual.ed = null; manual.previa = null; manual.buscarModelo = ''; manual.cuaderno = '';
+    manual.tipo = id; manual.propio = null; manual.ed = null; manual.previa = null; manual.buscarModelo = ''; manual.cuaderno = '';
     cambiarVista('escritos');
     elegirJuicio(f);
   }
@@ -633,6 +634,90 @@
     var btnDeuda = h('button', { class: 'btn', type: 'button' }, 'Detalle de deuda');
     btnDeuda.addEventListener('click', function () { verDeuda(f, deudaCaja, btnDeuda, false); });
     det.appendChild(h('section', { class: 'seccion' }, h('h3', { text: 'Deuda · boletas de la demanda' }), h('div', { class: 'botones' }, btnDeuda), deudaCaja));
+
+    // 4) MAIL AL DEUDOR: "su deuda está en juicio" + la demanda firmada (lo manda Carlos desde el Outlook oficial de Rentas).
+    var mailCaja = h('div', { class: 'mail-deudor', hidden: true });
+    var btnMail = h('button', { class: 'btn', type: 'button' }, '✉ Mail al deudor (deuda en juicio)');
+    btnMail.addEventListener('click', function () { armarMailDeudor(f, mailCaja, btnMail); });
+    det.appendChild(h('section', { class: 'seccion' }, h('h3', { text: 'Mail al deudor · con la demanda firmada' }), h('div', { class: 'botones' }, btnMail), mailCaja));
+  }
+
+  /** Arma el mail (texto + demanda del Drive) y lo baja como .eml para abrirlo en Outlook. No manda nada. */
+  function armarMailDeudor(f, caja, btn) {
+    if (!caja.hidden && caja.dataset.listo) { caja.hidden = true; caja.dataset.listo = ''; return; }
+    caja.hidden = false; btn.disabled = true; caja.textContent = '';
+    caja.appendChild(h('div', { class: 'cargando-txt', text: 'Buscando la carátula en el SAE y la demanda en el Drive…' }));
+    api({ a: 'mailDeudor', e: f.e }).then(function (d) {
+      btn.disabled = false; caja.textContent = ''; caja.dataset.listo = '1';
+      var t = MailDeudor.texto(d);
+      var para = h('input', { class: 'campo-form', type: 'email', placeholder: 'Mail del deudor (opcional: también lo podés poner en Outlook)', 'aria-label': 'Mail del deudor' });
+      var asunto = h('input', { class: 'campo-form', value: t.asunto, 'aria-label': 'Asunto' });
+      var cuerpo = h('textarea', { class: 'campo-form', rows: '14', 'aria-label': 'Texto del mail' });
+      cuerpo.value = t.cuerpo;
+      var elegido = { pdf: null };   // {nombre, base64} o {id, nombre}
+      var lista = h('div', { class: 'mail-demandas' });
+      var radios = (d.demandas || []).map(function (x, i) {
+        var r = h('input', { type: 'radio', name: 'dem-' + f.e, value: x.id });
+        if (i === 0) { r.checked = true; elegido.pdf = { id: x.id, nombre: x.nombre }; }
+        r.addEventListener('change', function () { elegido.pdf = { id: x.id, nombre: x.nombre }; });
+        lista.appendChild(h('label', { class: 'mail-demanda' }, r,
+          h('span', null, h('b', { text: x.nombre }), h('span', { class: 'ayuda chica', text: ' · ' + (x.carpeta || '') + ' · ' + new Date(x.fecha).toLocaleDateString('es-AR') + ' · ' + Math.round((x.bytes || 0) / 1024) + ' KB' }),
+            ' ', h('a', { href: 'https://drive.google.com/file/d/' + encodeURIComponent(x.id) + '/view', target: '_blank', rel: 'noopener', text: 'Ver' }))));
+        return r;
+      });
+      var archivo = h('input', { type: 'file', accept: 'application/pdf,.pdf', 'aria-label': 'Elegir la demanda desde la compu' });
+      archivo.addEventListener('change', function () {
+        var a = archivo.files[0]; if (!a) return;
+        var lector = new FileReader();
+        lector.onload = function () {
+          radios.forEach(function (r) { r.checked = false; });
+          elegido.pdf = { nombre: a.name, base64: String(lector.result).split(',')[1] };
+          aviso('Se adjunta ' + a.name);
+        };
+        lector.readAsDataURL(a);
+      });
+      function traerPdf() {
+        var p = elegido.pdf;
+        if (!p) return Promise.reject(new Error('Elegí la demanda (del Drive o desde la compu)'));
+        if (p.base64) return Promise.resolve(p);
+        return api({ a: 'demandaPdf', id: p.id }).then(function (r) { p.base64 = r.base64; p.nombre = r.nombre; return p; });
+      }
+      function nombreArchivo(ext) { return 'Mail ' + f.d.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) + ' ' + f.e.replace(/\//g, '-') + ext; }
+      var btnEml = h('button', { class: 'btn primario', type: 'button' }, '⬇ Bajar mail para Outlook (con la demanda)');
+      btnEml.addEventListener('click', function () {
+        btnEml.disabled = true;
+        traerPdf().then(function (p) {
+          btnEml.disabled = false;
+          exportarArchivo(MailDeudor.eml({ para: para.value.trim(), asunto: asunto.value, cuerpo: cuerpo.value, adjunto: p }), nombreArchivo('.eml'), 'message/rfc822');
+          aviso('Abrí el archivo bajado: Outlook lo abre como mail nuevo, con la demanda adjunta');
+        }).catch(function (e) { btnEml.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
+      });
+      var btnPdf = h('button', { class: 'btn', type: 'button' }, '⬇ Bajar solo la demanda (PDF)');
+      btnPdf.addEventListener('click', function () {
+        btnPdf.disabled = true;
+        traerPdf().then(function (p) {
+          btnPdf.disabled = false;
+          var bin = atob(p.base64), bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          exportarArchivo(bytes, p.nombre, 'application/pdf');
+        }).catch(function (e) { btnPdf.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
+      });
+      caja.appendChild(h('div', { class: 'form-hon' },
+        h('p', { class: 'ayuda chica', text: 'La app no manda el mail: lo mandás vos desde el correo oficial de Rentas. "Bajar mail para Outlook" baja un archivo que Outlook abre como mail nuevo con todo cargado; ponés el destinatario (si falta) y tocás Enviar.' }),
+        (d.avisos || []).map(function (a) { return h('div', { class: 'alerta', text: a }); }),
+        h('label', { class: 'ayuda chica', text: 'Para' }), para,
+        h('label', { class: 'ayuda chica', text: 'Asunto' }), asunto,
+        h('label', { class: 'ayuda chica', text: 'Texto (lo podés corregir acá)' }), cuerpo,
+        h('div', { class: 'ayuda chica', text: (d.demandas || []).length ? 'Demanda que se adjunta (la primera es la más probable; tocá "Ver" para revisarla):' : 'Demanda que se adjunta:' }),
+        lista,
+        h('label', { class: 'ayuda chica' }, 'O elegí el PDF desde la compu: ', archivo),
+        h('div', { class: 'botones' }, btnEml, btnPdf,
+          h('button', { class: 'btn', type: 'button', onclick: function () { copiar(cuerpo.value, 'Texto copiado'); } }, 'Copiar el texto'),
+          h('button', { class: 'btn', type: 'button', onclick: function () { copiar(asunto.value, 'Asunto copiado'); } }, 'Copiar el asunto'))));
+    }).catch(function (e) {
+      btn.disabled = false; caja.textContent = '';
+      caja.appendChild(h('p', { class: 'error', text: 'No se pudo: ' + traducirError(e) }));
+    });
   }
 
   function iconoImpresora() {
@@ -2903,7 +2988,8 @@
   // ───────── Escritos a mano (elegir tipo + expediente → generar) ─────────
   // Los tipos (en orden alfabético) y el buscador por palabras están en modelos.js, igual que los textos sellados.
   // ed: el título, el cuerpo, los datos entre llaves y los archivos a unir del modelo tal como los dejó Carlos (null = todavía sin tocar)
-  var manual = { tipo: null, buscarModelo: '', texto: '', fila: null, previa: null, error: '', resultado: null, generando: false, ed: null, cuaderno: '' };
+  var manual = { tipo: null, buscarModelo: '', texto: '', fila: null, previa: null, error: '', resultado: null, generando: false, ed: null, cuaderno: '',
+                 propio: null };   // modelo propio elegido (Guardar como modelo nuevo, 08/12/2026): se abre su base con su título y su texto
   function esModelo(tipo) { return !!Modelos.MODELOS[tipo]; }
 
   var LECTURA_MOTOR = {
@@ -3462,7 +3548,10 @@
                                placeholder: 'Buscar por palabra: cédula, oficio, bono, planilla…', value: manual.buscarModelo });
     var listaM = h('div', { class: 'man-lista' });
     var elegirTipo = function (id) {
-      manual.tipo = id; manual.ed = null; manual.buscarModelo = ''; buscarM.value = '';
+      var pr = /^PROPIO:/.test(id) ? (estado.modelosPropios || []).filter(function (x) { return 'PROPIO:' + x.id === id; })[0] : null;
+      if (pr && !esModelo(pr.base)) { aviso('Este modelo propio se apoya en un modelo que la app ya no tiene'); return; }
+      manual.propio = pr || null;
+      manual.tipo = pr ? pr.base : id; manual.ed = null; manual.buscarModelo = ''; buscarM.value = '';
       pintarModelos();
       if (manual.fila) elegirJuicio(manual.fila);   // vuelve a consultar con el tipo nuevo
       else { pintarEleccion(); $('man-expte').focus(); }
@@ -3473,15 +3562,22 @@
       manual.buscarModelo = buscarM.value;
       listaM.textContent = '';
       var t = buscarM.value.trim();
-      var elegido = manual.tipo === 'GENERICO' ? { id: 'GENERICO', nombre: Modelos.MODELOS.GENERICO.nombre }
+      var elegido = manual.propio ? { id: 'PROPIO:' + manual.propio.id, nombre: '★ ' + manual.propio.nombre }
+                  : manual.tipo === 'GENERICO' ? { id: 'GENERICO', nombre: Modelos.MODELOS.GENERICO.nombre }
                   : Modelos.lista().filter(function (x) { return x.id === manual.tipo; })[0];
       if (elegido && !t) {
         listaM.appendChild(h('div', { class: 'man-elegido' }, h('b', { text: '✓ ' + elegido.nombre }),
-          h('button', { class: 'btn chico', type: 'button', onclick: function () { manual.tipo = null; manual.ed = null; manual.previa = null; pintarModelos(); pintarEleccion(); buscarM.focus(); } }, 'Cambiar')));
+          h('button', { class: 'btn chico', type: 'button', onclick: function () { manual.tipo = null; manual.propio = null; manual.ed = null; manual.previa = null; pintarModelos(); pintarEleccion(); buscarM.focus(); } }, 'Cambiar')));
         return;
       }
+      var propios = t ? Redactar.buscarPropios(estado.modelosPropios, t) : (estado.modelosPropios || []);   // los de Carlos, primero
+      propios.forEach(function (x) {
+        listaM.appendChild(h('button', { class: 'man-item man-propio', type: 'button', onclick: function () { elegirTipo('PROPIO:' + x.id); } },
+          h('b', { text: '★ ' + x.nombre }), h('span', { class: 'ayuda chica', text: ' · modelo propio' })));
+      });
       var res = t ? Modelos.buscar(t) : Modelos.lista();
       res.forEach(function (x) { listaM.appendChild(h('button', { class: 'man-item', type: 'button', onclick: function () { elegirTipo(x.id); } }, h('b', { text: x.nombre }))); });
+      res = res.concat(propios);
       if (!res.length) listaM.appendChild(h('p', { class: 'ayuda chica', text: 'Ningún modelo tiene esas palabras.' }));
     };
     buscarM.addEventListener('input', pintarModelos);
@@ -3564,6 +3660,7 @@
   }
 
   function elegirJuicio(f) {
+    if (manual.propio && manual.fila !== f) manual.ed = null;   // modelo propio: se vuelve a completar con el demandado del juicio nuevo
     manual.fila = f; manual.texto = f.e; manual.previa = null; manual.resultado = null; manual.error = '';
     var inp = $('man-expte'); if (inp) inp.value = f.e;
     var lista = $('man-juicios'); if (lista) lista.textContent = '';
@@ -3768,6 +3865,7 @@
       campo.value = R.completo;
       campo.addEventListener('input', function () { R.completo = campo.value; });
       var res = R.resCompleto;
+      var propioSug = res && res.propioId ? (estado.modelosPropios || []).filter(function (x) { return x.id === res.propioId && esModelo(x.base); })[0] : null;
       var pedir = function () {
         if (!R.completo.trim()) { aviso('Decile a Claude qué escrito necesitás'); return; }
         R.cargandoCompleto = true; R.resCompleto = null; repintar();
@@ -3784,10 +3882,11 @@
         h('div', { class: 'botones', style: 'margin:6px 0' }, botonDictar(campo, function () { R.completo = campo.value; }),
           h('button', { class: 'btn primario', type: 'button', disabled: R.cargandoCompleto || null, onclick: pedir }, '✦ Que lo redacte Claude')),
         R.cargandoCompleto ? h('p', { class: 'cargando-txt', text: 'Claude está redactando el escrito… (puede tardar medio minuto)' }) : null,
-        res && res.modeloId ? h('div', { class: 'panel caja-ok' },
-          h('b', { text: 'Claude sugiere el modelo: ' + Modelos.MODELOS[res.modeloId].nombre }), h('div', { class: 'ayuda chica', text: res.porque }),
+        res && (res.modeloId || propioSug) ? h('div', { class: 'panel caja-ok' },
+          h('b', { text: 'Claude sugiere el modelo: ' + (propioSug ? '★ ' + propioSug.nombre : Modelos.MODELOS[res.modeloId].nombre) }), h('div', { class: 'ayuda chica', text: res.porque }),
           h('button', { class: 'btn', type: 'button', onclick: function () {
-            manual.tipo = res.modeloId; manual.ed = null; manual.previa = null; manual.buscarModelo = '';
+            manual.propio = propioSug || null;
+            manual.tipo = propioSug ? propioSug.base : res.modeloId; manual.ed = null; manual.previa = null; manual.buscarModelo = '';
             pintarEscritos(); elegirJuicio(f);
           } }, 'Usar ese modelo')) : null,
         res ? h('div', { class: 'red-propuesta' },
@@ -3840,6 +3939,13 @@
       // Variante que corresponde al IVP (p. ej. regularización, sin pagos): la elige el servidor.
       var v0 = (m.variantes || [])[m.variante || 0];
       if (m.variante && v0) { manual.ed.variante = m.variante; manual.ed.cuerpo = v0.cuerpo.join('\n\n'); if (v0.titulo) manual.ed.titulo = v0.titulo; }
+      var pr = manual.propio && manual.propio.base === manual.tipo ? manual.propio : null;   // modelo propio: su título y su texto
+      if (pr) {
+        var ids = campos.map(function (c) { return c.id; });
+        manual.ed.titulo = Redactar.ponerDatosDelJuicio(pr.titulo, f, ids);
+        manual.ed.cuerpo = Redactar.ponerDatosDelJuicio(pr.cuerpo, f, ids);
+        manual.ed.arca = !!pr.arca; manual.ed.cierre = !!pr.cierre;
+      }
       manual.ed.ivpPdf = p.ivp && p.ivp.encontrado ? p.ivp.pdf : '';
       manual.ed.unirIvp = !!manual.ed.ivpPdf;
       var g0 = p.edictos && p.edictos.grupos[p.edictos.elegido];
@@ -4004,6 +4110,8 @@
       m.generico ? null : h('p', { class: 'ayuda chica', text: 'Encabezado, carátula, comparecencia y cierre los pone el sistema. Los cambios valen solo para este escrito: el modelo queda como está.' })));
 
     caja.appendChild(panelRedactar(ed, f, p, m));
+    var guardarModelo = panelGuardarModelo(ed, f, m);
+    if (guardarModelo.panel) caja.appendChild(guardarModelo.panel);
     var btn = h('button', { class: 'btn primario', type: 'button', disabled: manual.generando }, manual.generando ? 'Generando…' : 'Generar escrito');
     btn.addEventListener('click', function () {
       var parrafos = ed.cuerpo.split(/\n\s*\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
@@ -4029,8 +4137,71 @@
         if (r.arca) esperarArca(r, 0);
       }).catch(function (e) { manual.generando = false; aviso(traducirError(e)); pintarEleccion(); });   // lo editado no se pierde
     });
-    caja.appendChild(h('div', { class: 'botones' }, btn));
+    caja.appendChild(h('div', { class: 'botones' }, btn, guardarModelo.boton, guardarModelo.papelera));
     actualizarVista();
+  }
+
+  // ───────── Guardar como modelo nuevo (pedido de Carlos, 08/12/2026; servidor en ModelosPropiosSrv.gs, en el Drive) ─────────
+  // Guarda el título y el texto como están (con los datos entre llaves); el demandado, el CUIT y el Nº de este juicio pasan a
+  // {DEMANDADO}, {CUIT} y {EXPTE}. Se apoya en el modelo abierto (base). Los modelos sellados no se tocan.
+  function panelGuardarModelo(ed, f, m) {
+    var G = ed.guardar || (ed.guardar = { abierto: false, nombre: '', guardando: false, error: '' });
+    var pr = manual.propio && manual.propio.base === manual.tipo ? manual.propio : null;
+    function repintar() { if (manual.ed === ed) pintarEleccion(); }
+    var boton = h('button', { class: 'btn', type: 'button', onclick: function () {
+      G.abierto = !G.abierto; G.error = '';
+      if (G.abierto && !G.nombre) G.nombre = pr ? pr.nombre : (ed.titulo || '').toUpperCase();
+      repintar();
+    } }, pr ? '💾 Guardar cambios del modelo' : '💾 Guardar como modelo nuevo');
+    var papelera = pr ? h('button', { class: 'btn', type: 'button', onclick: function () {
+      if (!confirm('¿Mandar a la papelera el modelo propio "' + pr.nombre + '"? Este escrito no cambia, y el modelo se puede recuperar.')) return;
+      apiPost({ a: 'borrarModelo', id: pr.id }).then(function (r) {
+        if (!r.ok) throw new Error(r.error || 'No se pudo borrar');
+        actualizarPropios(r.propios); manual.propio = null; aviso('Modelo "' + pr.nombre + '" en la papelera');
+        pintarEscritos(); if (manual.fila) pintarEleccion();
+      }).catch(function (e) { aviso(traducirError(e)); });
+    } }, 'Mandar el modelo a la papelera') : null;
+    if (!G.abierto) return { boton: boton, papelera: papelera, panel: null };
+
+    var titulo = Redactar.sacarDatosDelJuicio(ed.titulo, f), cuerpo = Redactar.sacarDatosDelJuicio(ed.cuerpo, f);
+    var nombre = h('input', { class: 'campo-form', id: 'mod-nombre-propio', autocomplete: 'off', maxlength: '120', value: G.nombre, placeholder: 'Ej.: OFICIO A CATASTRO POR INMUEBLES' });
+    nombre.addEventListener('input', function () { G.nombre = nombre.value; });
+    function guardar(reemplazar) {
+      G.guardando = true; G.error = ''; repintar();
+      apiPost({ a: 'guardarModelo', nombre: G.nombre, base: manual.tipo, titulo: titulo.texto, cuerpo: cuerpo.texto, cierre: !!ed.cierre, arca: !!ed.arca, reemplazar: !!reemplazar })
+        .then(function (r) {
+          G.guardando = false;
+          if (!r.ok && r.existe) {
+            if (confirm(r.error + ' ¿Reemplazarlo por este texto? (el anterior queda guardado en el archivo)')) return guardar(true);
+            repintar(); return;
+          }
+          if (!r.ok) throw new Error(r.error || 'No se pudo guardar');
+          actualizarPropios(r.propios);
+          manual.propio = r.modelo; G.abierto = false;
+          aviso('Modelo "' + r.modelo.nombre + '" guardado: aparece con ★ en la lista de Escritos');
+          pintarEscritos(); if (manual.fila) pintarEleccion();
+        }).catch(function (e) { G.guardando = false; G.error = traducirError(e); repintar(); });
+    }
+    var cambios = titulo.cambios + cuerpo.cambios;
+    var panel = h('div', { class: 'panel red-guardar' },
+      h('b', { text: pr ? 'Guardar los cambios del modelo propio' : 'Guardar como modelo nuevo' }),
+      h('p', { class: 'ayuda chica', text: 'Se guarda el título y el texto tal como están ahora' + (m.generico ? '' : ', apoyado en "' + m.nombre + '" (los datos entre llaves se completan cada vez)') +
+        '. Queda en el Drive (MODELOS PROPIOS.json) y aparece con ★ en la lista de modelos. El modelo de la app no se toca.' }),
+      cambios ? h('p', { class: 'ayuda chica', text: 'El nombre del demandado, el CUIT o el Nº de este juicio (' + (cambios === 1 ? 'una vez' : cambios + ' veces') + ') se guardan como {DEMANDADO}, {CUIT} o {EXPTE}: al usarlo, se completan con el juicio que elijas.' }) : null,
+      h('p', { class: 'ayuda chica', text: 'Revisá que no queden montos, fechas o bancos propios de este juicio (si hace falta, cambialos por [COMPLETAR: …]).' }),
+      h('label', { class: 'etiqueta', for: 'mod-nombre-propio', text: 'Nombre del modelo' }), nombre,
+      G.error ? h('p', { class: 'error', text: G.error }) : null,
+      h('div', { class: 'botones', style: 'margin-top:6px' },
+        h('button', { class: 'btn primario', type: 'button', disabled: G.guardando || null, onclick: function () { guardar(false); } }, G.guardando ? 'Guardando…' : '💾 Guardar'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { G.abierto = false; repintar(); } }, 'Cancelar')));
+    return { boton: boton, papelera: papelera, panel: panel };
+  }
+
+  /** Lista nueva de modelos propios (después de guardar o borrar): también en la copia local de los datos. */
+  function actualizarPropios(lista) {
+    estado.modelosPropios = lista || [];
+    var copia = leer(LS.datos);
+    if (copia) { copia.modelosPropios = estado.modelosPropios; guardar(LS.datos, copia); }
   }
 
   /**

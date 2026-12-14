@@ -629,3 +629,11 @@ body.con-barra-listado main#contenido { padding-bottom: 96px; }
 .red-antes { background: var(--e-rojo-bg); color: var(--e-rojo-tx); text-decoration: line-through; }
 .red-despues { background: var(--e-verde-bg); color: var(--e-verde-tx); }
 .red-antes p, .red-despues p { margin: 4px 0; }
+.man-propio b { color: var(--azul); }
+.red-guardar { border-color: var(--azul-claro); }
+
+/* Mail al deudor (14/12/2026) */
+.mail-demandas { display: grid; gap: 4px; }
+.mail-demanda { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
+.mail-demanda b { font-weight: 600; word-break: break-word; }
+.mail-deudor textarea { font-family: inherit; line-height: 1.4; }
