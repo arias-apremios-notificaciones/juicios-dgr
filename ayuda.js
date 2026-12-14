@@ -7,7 +7,7 @@
 var Ayuda = (function () {
   'use strict';
 
-  var VISTAS = { buscar: 'Buscar', agenda: 'Agenda', seguimientos: 'Seguimientos', firmar: 'Para firmar', escritos: 'Escritos', honorarios: 'Honorarios', tablero: 'Tablero' };
+  var VISTAS = { buscar: 'Buscar', agenda: 'Agenda', seguimientos: 'Seguimientos', firmar: 'Para firmar', escritos: 'Escritos', honorarios: 'Honorarios', tablero: 'Tablero', informes: 'Informes' };
   var SECCIONES = [
     { id: 'general', nombre: 'General' },
     { id: 'buscar', nombre: 'Buscar', vista: 'buscar' },
@@ -17,6 +17,7 @@ var Ayuda = (function () {
     { id: 'escritos', nombre: 'Escritos', vista: 'escritos' },
     { id: 'honorarios', nombre: 'Honorarios', vista: 'honorarios' },
     { id: 'tablero', nombre: 'Tablero', vista: 'tablero' },
+    { id: 'informes', nombre: 'Informes', vista: 'informes' },
     { id: 'conexion', nombre: 'Sin conexión' }
   ];
 
@@ -444,6 +445,20 @@ var Ayuda = (function () {
               'Honorarios según la planilla: cobrado en el año y por mes, por cobrar, promedio y modo de pago. Esta parte se ve solo después de entrar con el PIN en Honorarios.'] },
     { id: 't-usar', pregunta: '¿Cómo veo el número exacto de un gráfico?', claves: 'grafico barra numero ver tabla',
       texto: ['Tocá una barra para ver su número, o "Ver tabla" debajo del gráfico.'] }
+  ]);
+
+  agregar('informes', 'informes', [
+    { id: 'i-pedir', pregunta: '¿Cómo pido un informe nuevo?', claves: 'informe pedir nuevo claude code reporte armar sin costo api',
+      texto: ['Los informes se piden en Claude Code (en la Mac), con tus palabras. Por ejemplo: "Hacé un informe de todos los juicios ordenados por mayor demora, separados por año".',
+              'Así no se gastan créditos de la API. Claude Code lee el MAESTRO (y el SAE si hace falta), arma el informe y lo guarda en el Drive (BORRADORES AUTOMATICOS/INFORMES).',
+              'En la app: pestaña Informes → "Actualizar". Podés pedir que lo separe por año, por monto, por estado, por juzgado, etc.'] },
+    { id: 'i-buscar', pregunta: '¿Cómo encuentro un informe?', claves: 'buscar informe encontrar etiqueta mes filtro',
+      texto: ['Escribí en el buscador de la pestaña Informes: palabras del título, de lo que pediste, una etiqueta o el mes (ej.: "demoras 2024", "diciembre").',
+              'Las etiquetas de arriba filtran con un toque. Los informes están ordenados del más nuevo al más viejo, agrupados por mes.'] },
+    { id: 'i-usar', pregunta: '¿Qué puedo hacer con un informe abierto?', claves: 'imprimir pdf copiar excel csv ordenar filtrar compartir papelera borrar',
+      texto: ['Tocá el título de una columna para ordenar (otra vez, al revés). "Filtrar las filas" deja solo las que tienen esas palabras.',
+              '"Imprimir / PDF", "Copiar el texto" (para pegar en un mail o escrito), "Excel (CSV)" y "Compartir" usan lo que estás viendo (ordenado y filtrado).',
+              'Tocá un expediente para abrir ese juicio. "Papelera" lo manda a la papelera del Drive (se recupera durante 30 días).'] }
   ]);
 
   agregar('conexion', '', [

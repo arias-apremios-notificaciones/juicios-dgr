@@ -1197,6 +1197,7 @@
     $('agenda').hidden = v !== 'agenda';
     $('seguimientos').hidden = v !== 'seguimientos';
     $('tablero').hidden = v !== 'tablero';
+    $('informes').hidden = v !== 'informes';
     if (v !== 'buscar') { estado.verListado = false; estado.verEstudio = null; }
     if (v !== 'honorarios') volverAlEstudio = null;
     actualizarBarraAcciones();
@@ -1208,6 +1209,7 @@
     else if (v === 'agenda') { pintarAgenda(); cargarAgenda(); }
     else if (v === 'seguimientos') { pintarSeg(); cargarSeg(); }
     else if (v === 'tablero') pintarTablero();
+    else if (v === 'informes') pintarInformes();
     else render();
     window.scrollTo(0, 0);
     var pest = document.querySelector('.pestana.activa');
@@ -1220,6 +1222,14 @@
       h: h, filas: estado.filas, hoy: hoyInput(), generado: estado.generado, importe: importe,
       hon: hon.datos && hon.datos.estadisticas, honPendiente: hon.datos && hon.datos.pendientes && hon.datos.pendientes.total,
       irAHonorarios: function () { cambiarVista('honorarios'); }
+    });
+  }
+
+  // Informes (app/informes.js): los arma Claude Code y quedan en el Drive; acá se ven, ordenan, imprimen y copian.
+  function pintarInformes() {
+    Informes.pintar($('informes'), {
+      h: h, api: api, apiPost: apiPost, importe: importe, aviso: aviso, traducirError: traducirError, botonDictar: botonDictar,
+      verJuicio: verJuicio, copiar: copiar, exportar: exportarArchivo, compartir: compartirTexto, imprimir: function (inf) { Impresion.informe(inf); }
     });
   }
 

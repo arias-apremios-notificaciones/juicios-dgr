@@ -290,7 +290,28 @@ var Impresion = (function () {
                lineas: [(est.juicios || []).length + ' juicios · total reclamado ' + pesos(est.total) + ' · ' + (est.fecha || '')], cuerpo: cuerpo });
   }
 
-  return { enLetras: enLetras, listadoArmado: listadoArmado, estudio: estudio, deuda: deuda, ficha: ficha, paraFirmar: paraFirmar, revision: revision, documentoSae: documentoSae,
+  // ───────── 13. Informes armados por Claude Code (14/12/2026) ─────────
+  function informe(inf) {
+    var M = typeof Informes !== 'undefined' ? Informes : require('./informes.js');
+    var ancho = inf.secciones.some(function (s) { return s.tabla && s.tabla.columnas.length > 5; });
+    var cuerpo = [];
+    if (inf.pedido) cuerpo.push(h('p', { class: 'imp-nota', text: 'Pedido: ' + inf.pedido }));
+    if (inf.resumen) cuerpo.push(h('p', { text: inf.resumen }));
+    inf.secciones.forEach(function (s) {
+      var c = s.tabla ? s.tabla.columnas : [];
+      var num = function (col) { return col.tipo === 'pesos' || col.tipo === 'numero'; };
+      cuerpo.push(h('div', { class: 'imp-grupo' },
+        s.titulo ? h('div', { class: 'imp-bloque-cab' }, h('b', { text: s.titulo }), s.tabla ? h('span', { text: String(s.tabla.filas.length) }) : null) : null,
+        s.texto ? String(s.texto).split(/\n{2,}/).map(function (p) { return h('p', { text: p }); }) : null,
+        s.tabla ? tabla(c.map(function (col) { return { t: col.t, num: num(col) }; }),
+                        s.tabla.filas.map(function (r) { return r.map(function (v, i) { return M.mostrar(v, c[i].tipo); }); }),
+                        s.tabla.total ? s.tabla.total.map(function (v, i) { return M.mostrar(v, c[i].tipo); }) : null) : null));
+    });
+    imprimir({ tipo: 'informe', horizontal: ancho, marca: 'USO INTERNO', titulo: inf.titulo,
+               lineas: ['Informe del ' + M.fechaLarga(inf.fecha) + (inf.fuente ? ' · Datos: ' + inf.fuente : '')], cuerpo: cuerpo });
+  }
+
+  return { informe: informe, enLetras: enLetras, listadoArmado: listadoArmado, estudio: estudio, deuda: deuda, ficha: ficha, paraFirmar: paraFirmar, revision: revision, documentoSae: documentoSae,
            cobrosMes: cobrosMes, tramitados: tramitados, cartera: cartera, semanal: semanal, paraRevisar: paraRevisar, listado: listado };
 })();
 
