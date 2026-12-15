@@ -684,3 +684,6 @@ body.con-barra-listado main#contenido { padding-bottom: 96px; }
 .subir-ok { background: var(--e-verde-bg, #E3F4E6); color: var(--e-verde-tx, #1F5B2A); font-weight: 600; }
 .frases-anotar { flex-wrap: wrap; margin: 6px 0; }
 .frases-anotar button { font-size: 12.5px; }
+.fechas-tram { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 0 0 10px; }
+.fechas-tram label { display: flex; flex-direction: column; font-size: 13px; color: var(--texto-2, inherit); }
+.fechas-tram .campo-form { width: auto; }

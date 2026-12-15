@@ -1733,7 +1733,7 @@
   var HON_INACTIVO_MS = 10 * 60 * 1000, HON_FUERA_MS = 2 * 60 * 1000;
 
   function bloquearHon(msg) {
-    hon.pin = null; hon.datos = null; hon.msgPin = msg || ''; hon.buscar = ''; hon.indice = null;
+    hon.pin = null; hon.datos = null; hon.msgPin = msg || ''; hon.buscar = ''; hon.indice = null; hon.elegido = null;
     // Los estudios de Claude que usaron HONORARIOS también se cierran (se vuelven a ver con el PIN)
     function conHon(est) { return !!(est && est.opciones && est.opciones.honorarios); }
     if (estudioEnCurso) { estudioEnCurso.pin = null; if (conHon(estudioEnCurso.est)) estudioEnCurso = null; }
@@ -1884,7 +1884,7 @@
     }
 
     // Tarjetas: una por sección (como en Para firmar y Agenda). Al abrir una, se ve solo esa sección.
-    var L = d.listado, m = d.mes, F = m.facturas, per = hon.periodo === 'primer' ? d.primer : d.semana;
+    var L = d.listado, m = d.mes, F = m.facturas, per = hon.periodo === 'esta' ? (d.estaSemana || d.semana) : hon.periodo === 'elegir' ? (hon.elegido || { desde: '', hasta: '', lista: [] }) : d.semana;
     var nombres = { semana: 'Listado de la semana', escritos: 'Escritos y Formulario RH', cobrado: 'Cobrado en ' + m.nombre.toLowerCase(), tramitados: 'Tramitados', revisar: 'Para revisar', alta: 'Agregar un juicio', registro: 'Registro de Honorarios (Fiscalía)', comprobantes: 'Carta de pago, recibo y factura' };
     if (hon.grupo && nombres[hon.grupo]) {
       cont.appendChild(cabeceraGrupo(nombres[hon.grupo], function () { abrirGrupoHon(null); }));
@@ -1936,7 +1936,7 @@
                   alerta: armando ? 'Armando ' + (armando === 1 ? '1 formulario…' : armando + ' formularios…') : sinAnotar ? sinAnotar + ' para anotar en las planillas' : '' },
       cobrado: { numero: importe(m.total), unidad: '', info: [m.registrados.length + (m.registrados.length === 1 ? ' cobro' : ' cobros')],
                  alerta: problemasFact || m.enTexto.length ? '⚠ Hay algo para verificar' : '' },
-      tramitados: { numero: d.semana.lista.length, unidad: 'la semana pasada', info: ['Agosto – octubre: ' + d.primer.lista.length] },
+      tramitados: { numero: d.semana.lista.length, unidad: 'la semana pasada', info: ['Esta semana: ' + (d.estaSemana ? d.estaSemana.lista.length : 0)] },
       revisar: { numero: d.cruces.length, unidad: 'diferencias', info: ['HONORARIOS, MAESTRO y SAE'] },
       registro: datosTarjetaRegistro(d.registro),
       comprobantes: { info: ['Carta de pago y recibo en PDF, con firma y sello', 'Texto de la factura para ARCA'] },
@@ -2183,17 +2183,40 @@
     }
   }
 
-  // Tramitados: semana pasada o primer reporte (agosto–octubre)
+  // Tramitados (pedido 2, 15/12/2026): esta semana, semana pasada o las fechas que elijas. Incluye lo hecho en la app
+  // (escritos generados y facturas) aunque no esté escrito en el TRAMITE PENDIENTE; esas líneas van marcadas "📱 app".
   function pintarTramitados(cont, d, per) {
+    function boton(id, texto) {
+      return h('button', { type: 'button', class: hon.periodo === id ? 'activo' : '', onclick: function () { hon.periodo = id; pintarHonorarios(); } }, texto);
+    }
+    var est = d.estaSemana;
     var seg = h('div', { class: 'seg' },
-      h('button', { type: 'button', class: hon.periodo === 'semana' ? 'activo' : '', onclick: function () { hon.periodo = 'semana'; pintarHonorarios(); } },
-        'Semana pasada (' + fechaIsoCorta(d.semana.desde) + ' – ' + fechaIsoCorta(d.semana.hasta) + ')'),
-      h('button', { type: 'button', class: hon.periodo === 'primer' ? 'activo' : '', onclick: function () { hon.periodo = 'primer'; pintarHonorarios(); } },
-        'Agosto – octubre'));
+      est ? boton('esta', 'Esta semana (' + fechaIsoCorta(est.desde) + ' – hoy)') : null,
+      boton('semana', 'Semana pasada (' + fechaIsoCorta(d.semana.desde) + ' – ' + fechaIsoCorta(d.semana.hasta) + ')'),
+      boton('elegir', '📅 Elegir fechas'));
+    var etiquetas = { esta: 'Esta semana', semana: 'Semana anterior', elegir: 'Período elegido' };
     cont.appendChild(h('div', { class: 'anio' }, 'Honorarios tramitados', h('small', { text: per.lista.length + ' juicios pendientes · los cobrados salen de la lista' })));
-    seg.appendChild(h('button', { type: 'button', onclick: function () { Impresion.tramitados(per, hon.periodo === 'primer' ? 'Primer reporte (agosto – octubre)' : 'Semana anterior'); } }, '🖨 Imprimir'));
+    if (per.lista.length) seg.appendChild(h('button', { type: 'button', onclick: function () { Impresion.tramitados(per, etiquetas[hon.periodo] || 'Semana anterior'); } }, '🖨 Imprimir'));
     cont.appendChild(seg);
-    if (!per.lista.length) cont.appendChild(h('p', { class: 'ayuda', text: 'No hay juicios pendientes con movimientos en el TRAMITE PENDIENTE de HONORARIOS en ese período.' }));
+    if (hon.periodo === 'elegir') {
+      var hoyI = hoyInput();
+      var desde = h('input', { class: 'campo-form', type: 'date', max: hoyI, value: per.desde || hoyI.slice(0, 8) + '01', 'aria-label': 'Desde' });
+      var hasta = h('input', { class: 'campo-form', type: 'date', max: hoyI, value: per.hasta || hoyI, 'aria-label': 'Hasta' });
+      var ver = h('button', { class: 'btn primario', type: 'submit' }, 'Ver tramitados');
+      var form = h('form', { class: 'fechas-tram' }, h('label', null, 'Desde ', desde), h('label', null, 'Hasta ', hasta), ver);
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        if (!desde.value || !hasta.value || desde.value > hasta.value) { aviso('Elegí la fecha desde y la fecha hasta (desde antes que hasta)'); return; }
+        ver.disabled = true; ver.textContent = 'Buscando…';
+        apiPost({ a: 'honTramitados', pin: hon.pin, desde: desde.value, hasta: hasta.value }).then(function (r) {
+          hon.elegido = r; pintarHonorarios();
+        }).catch(function (e) { ver.disabled = false; ver.textContent = 'Ver tramitados'; aviso('No se pudo: ' + traducirError(e)); });
+      });
+      cont.appendChild(form);
+      if (!hon.elegido) { cont.appendChild(h('p', { class: 'ayuda', text: 'Elegí las fechas y tocá "Ver tramitados".' })); return; }
+    }
+    cont.appendChild(h('p', { class: 'ayuda chica', text: 'Cuenta lo anotado en el TRAMITE PENDIENTE y también lo hecho en la app (escritos generados, facturas), marcado 📱.' }));
+    if (!per.lista.length) cont.appendChild(h('p', { class: 'ayuda', text: 'No hay juicios pendientes con movimientos en ese período.' }));
     per.lista.forEach(function (x) { cont.appendChild(tarjetaHon(x, x.movs)); });
   }
 
@@ -3130,7 +3153,7 @@
       h('div', { class: 'meta' }, 'Expte. ' + x.e + (x.n ? ' · ' + x.n : '') + ' ', chip));
     if (movs) {
       var ul = h('ul', { class: 'lista-seg' });
-      movs.slice().reverse().forEach(function (l) { ul.appendChild(h('li', null, h('span', { class: 'f', text: fechaIso(l.fecha) }), h('span', { text: l.texto }))); });
+      movs.slice().reverse().forEach(function (l) { ul.appendChild(h('li', null, h('span', { class: 'f', text: fechaIso(l.fecha) }), h('span', { text: (l.app ? '📱 ' : '') + l.texto }))); });
       card.appendChild(ul);
     } else if (x.ult) {
       card.appendChild(h('div', { class: 'motivo' + (dias > 30 ? '' : ' tranquilo'), text: 'Último: ' + fechaIso(x.ult.fecha) + ' (' + diasTexto(dias) + ') · ' + x.ult.texto }));

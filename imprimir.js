@@ -180,7 +180,7 @@ var Impresion = (function () {
       var estado = x.pago ? 'COBRADO ' + fIso(x.pago) : (x.color === '#ffff00' ? 'COBRADO (sin fecha)' : 'PENDIENTE');
       return h('div', { class: 'imp-bloque' },
         h('div', { class: 'imp-bloque-cab' }, h('b', { text: x.d }), h('span', { text: 'Expte. ' + x.e + (x.n ? ' · ' + x.n : '') + ' · ' + pesos(x.monto) + ' · ' + estado })),
-        tabla([{ t: 'Fecha' }, { t: 'Movimiento' }], (x.movs || []).map(function (l) { return [fIso(l.fecha), l.texto]; })));
+        tabla([{ t: 'Fecha' }, { t: 'Movimiento' }], (x.movs || []).map(function (l) { return [fIso(l.fecha), (l.app ? '(app) ' : '') + l.texto]; })));
     });
     if (!per.lista.length) cuerpo = h('p', { text: 'Sin movimientos en el período.' });
     imprimir({ tipo: 'tramitados', marca: 'CONFIDENCIAL', titulo: 'HONORARIOS TRAMITADOS',
