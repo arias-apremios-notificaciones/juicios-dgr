@@ -340,6 +340,7 @@
       h('div', { class: 'opcion-listado ancha' }, h('span', { class: 'etiqueta', text: 'Columnas' }), cols)));
 
     // Acciones
+    var anotarCaja = h('div', { class: 'area-accion' });
     function titulo() { lst.titulo = inTitulo.value.trim(); guardarListado(); return tituloListado(); }
     contenido.appendChild(h('div', { class: 'botones acciones-listado' },
       h('button', { class: 'btn primario', type: 'button', onclick: function () {
@@ -352,10 +353,12 @@
       } }, 'Descargar para Excel'),
       h('button', { class: 'btn', type: 'button', onclick: function () { copiar(Listado.texto(titulo(), filas, opc), 'Listado copiado: pegalo en el mail o en WhatsApp'); } }, 'Copiar como texto'),
       h('button', { class: 'btn', type: 'button', onclick: function () { abrirEstudio(Listado.ordenar(filas, lst.orden), true); } }, '✦ Estudiar con Claude'),
+      h('button', { class: 'btn', type: 'button', onclick: function () { alternar(anotarCaja, 'anotar', function () { panelAnotar(anotarCaja, filas, function () { render(); }); }); } }, '✎ Anotar en los ' + filas.length),
       h('button', { class: 'btn', type: 'button', onclick: function () {
         if (!confirm('¿Vaciar el listado? Se destildan los ' + lst.exptes.length + ' juicios (no se borra nada de la planilla).')) return;
         lst.exptes = []; lst.titulo = ''; guardarListado(); render();
       } }, 'Vaciar listado')));
+    contenido.appendChild(anotarCaja);
 
     // Vista previa
     var c = Listado.columnasDe(lst.columnas), n = 0;
@@ -614,8 +617,14 @@
     lineas.forEach(function (l) {
       ul.appendChild(h('li', null, h('span', { class: 'f', text: l.fecha || '—' }), h('span', { text: l.texto })));
     });
+    var accCaja = h('div', { class: 'area-accion' });
+    var repintar = function () { det.textContent = ''; pintarDetalle(det, filaDe(f.e) || f); };
     det.appendChild(h('section', { class: 'seccion' },
       h('h3', { text: 'Seguimiento · MAESTRO' + (lineas.length ? ' (' + lineas.length + ')' : '') }),
+      h('div', { class: 'botones', style: 'margin-bottom:8px' },
+        h('button', { class: 'btn', type: 'button', onclick: function () { alternar(accCaja, 'anotar', function () { panelAnotar(accCaja, [f], repintar); }); } }, '✎ Anotar'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { alternar(accCaja, 'reclamar', function () { panelReclamar(accCaja, f, repintar); }); } }, '📣 Reclamar la deuda')),
+      accCaja,
       lineas.length ? ul : h('p', { class: 'ayuda chica', text: 'Sin seguimiento cargado en la planilla.' })));
 
     // 2) EXPEDIENTE en el SAE (lo que dice el juzgado), a pedido.
@@ -642,6 +651,118 @@
     det.appendChild(h('section', { class: 'seccion' }, h('h3', { text: 'Mail al deudor · con la demanda firmada' }), h('div', { class: 'botones' }, btnMail), mailCaja));
   }
 
+  // ───────── Anotar y Reclamar en el MAESTRO (pedido 8, 14/12/2026). Ver app/anotar.js y apps-script/MaestroSrv.gs ─────────
+  /** Abre/cierra un panel dentro de una caja (tocar el mismo botón lo cierra). */
+  function alternar(caja, tipo, abrir) {
+    if (caja.dataset.tipo === tipo) { caja.textContent = ''; caja.dataset.tipo = ''; return; }
+    caja.textContent = ''; caja.dataset.tipo = tipo; abrir();
+  }
+
+  /** Anotar en el SEGUIMIENTO de uno o varios juicios (con la fecha y, si querés, el nuevo ESTADO). */
+  function panelAnotar(caja, filas, alTerminar) {
+    var varios = filas.length > 1;
+    var ta = h('textarea', { class: 'campo-form', rows: '2', placeholder: 'Qué pasó o qué hiciste (se anota en MAYÚSCULAS)', 'aria-label': 'Texto para anotar' });
+    var fe = h('input', { class: 'campo-form', type: 'date', value: hoyInput(), max: hoyInput(), 'aria-label': 'Fecha' });
+    var est = h('select', { class: 'campo-form', 'aria-label': 'Estado' }, h('option', { value: '', text: 'No cambiar el ESTADO' }),
+      ESTADOS.filter(function (x) { return x !== 'OTROS'; }).map(function (x) { return h('option', { value: x, text: 'Cambiar el ESTADO a ' + x }); }));
+    var nota = h('div', { class: 'ayuda chica', hidden: true });
+    var tocado = false;
+    est.addEventListener('change', function () { tocado = true; });
+    function sugerir() {
+      if (tocado) return;
+      var sug = AnotarMaestro.estadoSugerido(ta.value, varios ? '' : filas[0].g);
+      est.value = sug;
+      nota.hidden = !sug; nota.textContent = sug ? 'Sugerido: cambiar el ESTADO a ' + sug + (varios ? ' en los ' + filas.length + ' juicios' : '') + '. Si no corresponde, elegí "No cambiar el ESTADO".' : '';
+    }
+    ta.addEventListener('input', sugerir);
+    var form = h('form', { class: 'form-hon' },
+      varios ? h('div', { class: 'ayuda chica', text: 'Se anota lo mismo en los ' + filas.length + ' juicios del listado.' }) : null,
+      ta, h('div', { class: 'botones' }, botonDictar(ta, sugerir)),
+      h('div', { class: 'seg frases-anotar' }, AnotarMaestro.FRASES.map(function (t) { return h('button', { type: 'button', onclick: function () { ta.value = t; sugerir(); ta.focus(); } }, t); })),
+      h('label', { class: 'ayuda chica', text: 'Fecha' }), fe, est, nota,
+      h('div', { class: 'botones', style: 'margin-top:8px' }, h('button', { class: 'btn primario', type: 'submit' }, varios ? 'Anotar en los ' + filas.length + ' juicios' : 'Anotar en el MAESTRO')));
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var texto = AnotarMaestro.limpiar(ta.value);
+      if (!texto) { aviso('Escribí qué anotar'); ta.focus(); return; }
+      if (!fe.value || fe.value > hoyInput()) { aviso('La fecha no puede ser futura'); return; }
+      var lin = AnotarMaestro.linea(fe.value, texto);
+      var quien = varios ? filas.length + ' juicios:\n' + filas.slice(0, 12).map(function (x) { return '• ' + x.d + ' (' + x.e + ')'; }).join('\n') + (filas.length > 12 ? '\n• …y ' + (filas.length - 12) + ' más' : '')
+                         : filas[0].d + ' (' + filas[0].e + ')';
+      if (!confirm('¿Anotar en el SEGUIMIENTO del MAESTRO de ' + quien + '?\n\n' + lin + (est.value ? '\n\nY el ESTADO pasa a: ' + est.value : ''))) return;
+      var btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      apiPost({ a: 'maestroAnotar', exptes: filas.map(function (x) { return x.e; }), texto: texto, fecha: fe.value, estado: est.value }).then(function (r) {
+        r.anotados.forEach(function (x) { var fl = filaDe(x.e); if (fl) { fl.f = x.f; if (x.g) fl.g = x.g; } });
+        aviso('Anotado' + (varios ? ' en ' + r.anotados.length + ' juicios' : '') + ': ' + r.linea + (r.noEncontrados.length ? ' · No encontré: ' + r.noEncontrados.join(', ') : ''));
+        caja.textContent = ''; caja.dataset.tipo = '';
+        if (alTerminar) alTerminar(r);
+        refrescar(true);
+      }).catch(function (e) { btn.disabled = false; aviso('No se pudo: ' + traducirError(e)); });
+    });
+    caja.appendChild(form);
+    setTimeout(function () { ta.focus(); }, 50);
+  }
+
+  function guardarMailContacto(e, mail) {
+    api({ a: 'contacto', e: e }).then(function (c) {
+      return apiPost({ a: 'contactoGuardar', e: e, celular: c.celular || '', mail: mail });
+    }).catch(function () { /* no es grave: se vuelve a cargar la próxima vez */ });
+  }
+
+  /** Reclamo de la deuda principal (sin monto) por WhatsApp, mail o copiando el texto. Celular y mail quedan en CONTACTOS. */
+  function panelReclamar(caja, f, alTerminar) {
+    caja.appendChild(h('div', { class: 'cargando-txt', text: 'Buscando el contacto del deudor…' }));
+    api({ a: 'contacto', e: f.e }).catch(function () { return { celular: '', mail: '' }; }).then(function (c) {
+      caja.textContent = '';
+      var cel = h('input', { class: 'campo-form', type: 'tel', value: c.celular || '', placeholder: 'Celular / WhatsApp: característica sin 0 y número sin 15 (ej. 381 5123456)', 'aria-label': 'Celular' });
+      var mail = h('input', { class: 'campo-form', type: 'email', value: c.mail || '', placeholder: 'Mail del deudor', 'aria-label': 'Mail' });
+      var msg = h('textarea', { class: 'campo-form', rows: '9', 'aria-label': 'Mensaje' });
+      msg.value = AnotarMaestro.reclamo({ e: f.e, d: f.d });
+      var despues = h('div');
+      function guardarContacto() {
+        var nc = cel.value.trim(), nm = mail.value.trim();
+        if (nc === (c.celular || '') && nm === (c.mail || '')) return;
+        if (nc && !AnotarMaestro.celular(nc)) { aviso('El celular no parece válido (ej. 381 5123456)'); return; }
+        if (nm && !AnotarMaestro.mailValido(nm)) { aviso('El mail no parece válido'); return; }
+        c.celular = nc; c.mail = nm;
+        apiPost({ a: 'contactoGuardar', e: f.e, celular: nc, mail: nm }).then(function () { aviso('Contacto guardado en CONTACTOS'); })
+          .catch(function (e) { aviso('No se guardó el contacto: ' + traducirError(e)); });
+      }
+      function ofrecerAnotar(t) {
+        despues.textContent = '';
+        despues.appendChild(h('div', { class: 'form-hon' }, h('div', { class: 'ayuda chica', text: '¿Lo mandaste? Anotalo en el MAESTRO:' }),
+          h('button', { class: 'btn primario', type: 'button', onclick: function () {
+            var lin = AnotarMaestro.linea(hoyInput(), t);
+            if (!confirm('¿Anotar en el SEGUIMIENTO del MAESTRO de ' + f.d + ' (' + f.e + ')?\n\n' + lin)) return;
+            apiPost({ a: 'maestroAnotar', exptes: [f.e], texto: t, fecha: hoyInput() }).then(function (r) {
+              var fl = filaDe(f.e); if (fl && r.anotados[0]) fl.f = r.anotados[0].f;
+              aviso('Anotado: ' + r.linea); caja.textContent = ''; caja.dataset.tipo = ''; if (alTerminar) alTerminar(r); refrescar(true);
+            }).catch(function (e) { aviso('No se pudo: ' + traducirError(e)); });
+          } }, 'Anotar: ' + t)));
+      }
+      var bWa = h('a', { class: 'btn primario', target: '_blank', rel: 'noopener' }, 'WhatsApp');
+      var bMail = h('a', { class: 'btn' }, 'Mail');
+      function actualizar() {
+        var n = AnotarMaestro.celular(cel.value);
+        bWa.href = 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg.value);
+        bWa.textContent = 'WhatsApp' + (n ? '' : ' (elegís el contacto)');
+        bMail.href = 'mailto:' + encodeURIComponent(mail.value.trim()).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(AnotarMaestro.asuntoReclamo({ e: f.e, d: f.d })) + '&body=' + encodeURIComponent(msg.value);
+        bMail.textContent = 'Mail' + (mail.value.trim() ? ' a ' + mail.value.trim() : '');
+      }
+      [cel, mail, msg].forEach(function (x) { x.addEventListener('input', actualizar); });
+      bWa.addEventListener('click', function () { guardarContacto(); ofrecerAnotar('LE MANDÉ WHATSAPP' + (cel.value.trim() ? ' AL ' + cel.value.trim() : '') + ' RECLAMANDO LA DEUDA'); });
+      bMail.addEventListener('click', function () { guardarContacto(); ofrecerAnotar('LE MANDÉ MAIL' + (mail.value.trim() ? ' A ' + mail.value.trim() : '') + ' RECLAMANDO LA DEUDA'); });
+      actualizar();
+      caja.appendChild(h('div', { class: 'form-hon' },
+        h('div', { class: 'ayuda chica', text: 'Mensaje sin monto, con el recordatorio del plan de facilidades. El celular y el mail quedan guardados para los otros juicios del mismo deudor. El mail sale del programa de correo de la compu (en el trabajo, Outlook).' }),
+        cel, mail, msg,
+        h('div', { class: 'botones' }, bWa, bMail,
+          h('button', { class: 'btn', type: 'button', onclick: function () { copiar(msg.value, 'Mensaje copiado'); ofrecerAnotar('LE MANDÉ MENSAJE RECLAMANDO LA DEUDA'); } }, 'Copiar'),
+          h('button', { class: 'btn', type: 'button', onclick: guardarContacto }, 'Guardar contacto')),
+        despues));
+    });
+  }
+
   /** Arma el mail (texto + demanda del Drive) y lo baja como .eml para abrirlo en Outlook. No manda nada. */
   function armarMailDeudor(f, caja, btn) {
     if (!caja.hidden && caja.dataset.listo) { caja.hidden = true; caja.dataset.listo = ''; return; }
@@ -651,7 +772,7 @@
       btn.disabled = false; caja.textContent = ''; caja.dataset.listo = '1';
       var t = MailDeudor.texto(d);
       var de = h('input', { class: 'campo-form', type: 'email', value: d.remitente || '', placeholder: 'Tu correo oficial (si queda vacío, Outlook usa su cuenta)', 'aria-label': 'Remitente' });
-      var para = h('input', { class: 'campo-form', type: 'email', placeholder: 'Mail del deudor (opcional: también lo podés poner en Outlook)', 'aria-label': 'Mail del deudor' });
+      var para = h('input', { class: 'campo-form', type: 'email', value: d.mailDeudor || '', placeholder: 'Mail del deudor (opcional: también lo podés poner en Outlook)', 'aria-label': 'Mail del deudor' });
       var asunto = h('input', { class: 'campo-form', value: t.asunto, 'aria-label': 'Asunto' });
       var cuerpo = h('textarea', { class: 'campo-form', rows: '14', 'aria-label': 'Texto del mail' });
       cuerpo.value = t.cuerpo;
@@ -696,6 +817,10 @@
       }
       function pdfABytes(b64) { var bin = atob(b64), bytes = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return bytes; }
       function preparar(boton, conMail) {
+        if (conMail && para.value.trim() && para.value.trim() !== (d.mailDeudor || '') && AnotarMaestro.mailValido(para.value)) {
+          d.mailDeudor = para.value.trim();
+          guardarMailContacto(f.e, d.mailDeudor);
+        }
         boton.disabled = true; dondeQuedo.hidden = false; dondeQuedo.textContent = 'Trayendo la demanda del Drive…';
         traerPdf().then(function (p) {
           boton.disabled = false; limpiarEnlaces(); dondeQuedo.textContent = '';

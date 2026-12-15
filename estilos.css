@@ -682,3 +682,5 @@ body.con-barra-listado main#contenido { padding-bottom: 96px; }
 .subir-destino { font: inherit; font-size: 13px; padding: 2px 4px; max-width: 100%; }
 .subir-resto summary { cursor: pointer; margin: 8px 0; }
 .subir-ok { background: var(--e-verde-bg, #E3F4E6); color: var(--e-verde-tx, #1F5B2A); font-weight: 600; }
+.frases-anotar { flex-wrap: wrap; margin: 6px 0; }
+.frases-anotar button { font-size: 12.5px; }
