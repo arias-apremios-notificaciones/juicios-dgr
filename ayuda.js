@@ -393,6 +393,10 @@ var Ayuda = (function () {
   ]);
 
   agregar('honorarios', 'honorarios', [
+    { id: 'h-pin-pausa', pregunta: '¿Cómo desactivo (o vuelvo a activar) el PIN de Honorarios?', claves: 'desactivar sacar quitar pin pausa sin pin activar reactivar volver a poner',
+      texto: ['En Honorarios, arriba, tocá "Desactivar el PIN": te explica qué queda a la vista y te pide el PIN actual. Desde ese momento Honorarios se abre sin PIN en todos tus dispositivos y no se bloquea solo.',
+              'El PIN no se borra. Para volver a usarlo, tocá "🔓 PIN desactivado · Volver a activarlo": es el mismo PIN de antes.',
+              'Ojo: mientras está desactivado, cualquiera que use la app en tu teléfono, la Mac o la PC del trabajo ve los honorarios.'] },
     { id: 'h-pin', pregunta: '¿Cómo funciona el PIN de Honorarios? ¿Qué hago si lo olvido?', claves: 'pin clave bloqueo olvide cambiar contraseña',
       texto: ['La primera vez creás un PIN de 4 a 8 números. Lo controla el servidor; no se guarda en el teléfono. Se bloquea tras 10 minutos sin uso o 2 minutos fuera de la app, y 5 intentos fallidos lo bloquean 15 minutos.',
               '"Cambiar PIN" pide el actual y el nuevo. Si lo olvidaste, ejecutá borrarPinHonorarios() en Apps Script y la app te pide crear uno nuevo.'],

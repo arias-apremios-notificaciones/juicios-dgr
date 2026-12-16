@@ -1728,6 +1728,7 @@
   // ───────── Honorarios: tablero de cobro (la planilla HONORARIOS es el archivo principal; la app solo la lee) ─────────
   // PIN: lo verifica el servidor; acá vive solo en memoria (no se guarda en el teléfono) y se borra al bloquear.
   var hon = { datos: null, cargando: false, periodo: 'semana', soloColor: '', pin: null, pinEstado: null, msgPin: '', ultimoUso: 0, oculto: 0,
+              pausado: false,    // PIN en pausa (Carlos, 16/12/2026): se entra sin PIN; hon.pin queda en SIN_PIN (el servidor no lo mira)
               grupo: null,       // tarjeta abierta (null = las tarjetas); se recuerda mientras la app está abierta
               generados: [] };   // escritos generados desde esta pestaña (los formularios RH vienen del servidor: hon.datos.formularios)
   var HON_INACTIVO_MS = 10 * 60 * 1000, HON_FUERA_MS = 2 * 60 * 1000;
@@ -1752,10 +1753,10 @@
     if (u) b.href = u; else b.removeAttribute('href');
   }
   function usoHon() { hon.ultimoUso = Date.now(); }
-  setInterval(function () { if (hon.pin && Date.now() - hon.ultimoUso > HON_INACTIVO_MS) bloquearHon('Se bloqueó por 10 minutos sin uso.'); }, 30000);
+  setInterval(function () { if (hon.pin && !hon.pausado && Date.now() - hon.ultimoUso > HON_INACTIVO_MS) bloquearHon('Se bloqueó por 10 minutos sin uso.'); }, 30000);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) hon.oculto = Date.now();
-    else if (hon.pin && hon.oculto && Date.now() - hon.oculto > HON_FUERA_MS) bloquearHon('Se bloqueó porque saliste de la app.');
+    else if (hon.pin && !hon.pausado && hon.oculto && Date.now() - hon.oculto > HON_FUERA_MS) bloquearHon('Se bloqueó porque saliste de la app.');
   });
 
   function pintarPin() {
@@ -1764,7 +1765,7 @@
     cont.textContent = '';
     if (hon.pinEstado === null) {
       cont.appendChild(h('div', { class: 'cargando-txt', text: 'Un momento…' }));
-      apiPost({ a: 'honPinEstado' }).then(function (r) { hon.pinEstado = r.configurado; pintarPin(); })
+      apiPost({ a: 'honPinEstado' }).then(function (r) { hon.pinEstado = r.configurado; if (r.pausado) { entrarSinPin(); return; } pintarPin(); })
         .catch(function (e) { cont.textContent = ''; cont.appendChild(h('p', { class: 'error', text: 'No se pudo: ' + traducirError(e) })); });
       return;
     }
@@ -1792,6 +1793,28 @@
     });
     cont.appendChild(form);
     setTimeout(function () { p1.focus(); }, 50);
+  }
+
+  /** PIN en pausa: entra sin pedirlo (el servidor tampoco lo pide). */
+  function entrarSinPin() {
+    hon.pausado = true; hon.pinEstado = true; hon.pin = 'SIN_PIN'; hon.msgPin = ''; usoHon();
+    actualizarBtnHon();
+    if (estado.vista === 'honorarios') cargarHonorarios(); else cargarHonorarios(true);
+  }
+
+  function pausarPin() {
+    if (!confirm('¿Desactivar el PIN de Honorarios?\n\nMientras esté desactivado, cualquiera que use la app en tu teléfono, en la Mac o en la PC del trabajo va a poder ver los honorarios (montos, cobros, contactos) y usar las acciones de Honorarios, sin que se pida el PIN ni se bloquee sola.\n\nEl PIN no se borra: lo volvés a activar con un botón cuando quieras.')) return;
+    var pin = prompt('Para desactivarlo, poné tu PIN actual:');
+    if (pin === null) return;
+    apiPost({ a: 'honPinPausa', pausar: true, pin: pin.trim() }).then(function () { aviso('PIN desactivado: Honorarios se abre sin PIN'); entrarSinPin(); })
+      .catch(function (e) { aviso(traducirError(e)); });
+  }
+
+  function reactivarPin() {
+    if (!confirm('¿Volver a activar el PIN de Honorarios? Es el mismo PIN de antes; se pide al entrar y se bloquea solo.')) return;
+    apiPost({ a: 'honPinPausa', pausar: false }).then(function () {
+      hon.pausado = false; aviso('PIN activado'); bloquearHon('PIN activado: ingresalo para entrar.');
+    }).catch(function (e) { aviso(traducirError(e)); });
   }
 
   function cambiarPin() {
@@ -1923,8 +1946,10 @@
         h('a', { class: 'btn', href: d.planilla.url, target: '_blank', rel: 'noopener' }, 'Abrir HONORARIOS ↗')),
       h('div', { class: 'fila-panel', style: 'margin-top:8px' }, h('div', { class: 'ayuda chica', text: infoSae }), btnSae),
       h('div', { class: 'botones-hon' },
-        h('button', { class: 'btn', type: 'button', onclick: function () { bloquearHon('Bloqueado.'); } }, '🔒 Bloquear'),
-        h('button', { class: 'btn', type: 'button', onclick: cambiarPin }, 'Cambiar PIN'),
+        hon.pausado ? h('button', { class: 'btn', type: 'button', onclick: reactivarPin }, '🔓 PIN desactivado · Volver a activarlo') : null,
+        hon.pausado ? null : h('button', { class: 'btn', type: 'button', onclick: function () { bloquearHon('Bloqueado.'); } }, '🔒 Bloquear'),
+        hon.pausado ? null : h('button', { class: 'btn', type: 'button', onclick: cambiarPin }, 'Cambiar PIN'),
+        hon.pausado ? null : h('button', { class: 'btn', type: 'button', onclick: pausarPin }, 'Desactivar el PIN'),
         h('button', { class: 'btn', type: 'button', onclick: function () { hon.verDatosPago = !hon.verDatosPago; pintarHonorarios(); } }, 'Datos para transferencia')),
       hon.verDatosPago ? formDatosPago(d.datosPago || {}) : null));
 
@@ -4870,6 +4895,8 @@
     seg.datos = leer(LS.seg);
     actualizarAlertasSeg();
     cargarSeg();
+    // PIN de Honorarios en pausa: se entra sin PIN desde el arranque (estudio, seguimientos de honorarios…)
+    if (estado.cfg) apiPost({ a: 'honPinEstado' }).then(function (r) { hon.pinEstado = r.configurado; if (r.pausado) entrarSinPin(); }).catch(function () { /* se pregunta al abrir Honorarios */ });
     $('btn-presentados').addEventListener('click', marcarPresentados);
     $('btn-imprimir-lote').addEventListener('click', imprimirLote);
     $('btn-ver-listado').addEventListener('click', abrirListado);
