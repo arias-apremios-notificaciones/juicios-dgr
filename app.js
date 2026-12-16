@@ -3718,7 +3718,8 @@
   function itemHon(e) {
     if (!hon.datos) return null;
     var k = Buscador.exptesDe(e)[0], ix = filasHon(hon.datos);
-    return ix.items.filter(function (x) { return Buscador.exptesDe(x.e)[0] === k; })[0] || null;
+    var xs = ix.items.filter(function (x) { return Buscador.exptesDe(x.e)[0] === k; });
+    return xs.filter(function (x) { return !x.soloFila; })[0] || xs[0] || null;   // primero la fila con datos completos
   }
   function esListaHon(id) { return Seguimientos.esDeHonorarios(Seguimientos.lista(datosSeg(), id)); }
   /**
@@ -3828,7 +3829,10 @@
         x.alertas.filter(function (a) { return a.tipo !== 'REVISAR'; }).map(function (a) { return h('span', { class: 'chip-alerta' + (a.grave ? ' grave' : ''), text: a.texto }); })),
       h('div', { class: 'agenda-titulo', text: s.d || (it && it.d) || 'Expte. ' + s.e }),
       h('div', { class: 'agenda-cuando', text: Seguimientos.textoRevision(s, hoy) + (s.ultRevision ? ' · última: ' + Agenda.dmy(s.ultRevision) : '') }),
-      h('button', { class: 'agenda-expte', type: 'button', onclick: function () { abrirEnHonorarios(s.e); } }, 'Expte. ' + s.e + ' · ver en Honorarios ›'),
+      // Va directo a la fila del juicio en la planilla HONORARIOS (Carlos, 16/12/2026); sin los datos de Honorarios, a la pestaña.
+      it && it.r && urlFilaHon(it.r)
+        ? h('a', { class: 'agenda-expte', href: urlFilaHon(it.r), target: '_blank', rel: 'noopener' }, 'Expte. ' + s.e + ' · abrir su fila en HONORARIOS (fila ' + it.r + ') ↗')
+        : h('button', { class: 'agenda-expte', type: 'button', onclick: function () { abrirEnHonorarios(s.e); } }, 'Expte. ' + s.e + ' · ver en Honorarios ›'),
       infoHon,
       s.nota ? h('div', { class: 'ayuda chica agenda-notas', text: s.nota }) : null,
       h('div', { class: 'botones-hon' },

@@ -210,7 +210,7 @@ var Ayuda = (function () {
               '"Toca revisar hoy" o "Revisión atrasada" indican que se cumplieron los días de la lista.'] },
     { id: 's-honorarios', pregunta: '¿La lista "Honorarios a seguir" mira el MAESTRO o la planilla HONORARIOS?', claves: 'honorarios a seguir lista seguimiento seguir planilla pin tramite pendiente cobrado revisar',
       texto: ['La planilla HONORARIOS. Al agregar un juicio a esa lista (o a cualquier lista con "honorarios" en el nombre), el buscador busca en HONORARIOS y muestra el monto; si Honorarios está bloqueado, te pide poner el PIN (mientras tanto busca en el MAESTRO).',
-              'La tarjeta muestra PENDIENTE o COBRADO, el monto y la última línea del TRAMITE PENDIENTE. Avisa si hubo un movimiento nuevo en HONORARIOS o si pasó de PENDIENTE a COBRADO desde la última vez que tocaste "Revisado". "Ver en Honorarios" abre el juicio en la pestaña Honorarios.',
+              'La tarjeta muestra PENDIENTE o COBRADO, el monto y la última línea del TRAMITE PENDIENTE. Avisa si hubo un movimiento nuevo en HONORARIOS o si pasó de PENDIENTE a COBRADO desde la última vez que tocaste "Revisado". "Abrir su fila en HONORARIOS ↗" abre la planilla HONORARIOS directo en la fila de ese juicio.',
               'Con Honorarios bloqueado no se ven esos datos (solo la fecha de revisión): poné el PIN y volvé a Seguimientos.'] },
     { id: 's-revisado', pregunta: '¿Qué hace "Revisado"?', claves: 'revisado revisar marcar proxima revision',
       texto: ['Anota que lo revisaste hoy, toma el estado y el último movimiento actuales como referencia (se borran esos avisos) y fija la próxima revisión según los días de la lista.', '"Quitar" lo saca de la lista; "Editar" cambia la lista, la fecha o la nota.'] }
