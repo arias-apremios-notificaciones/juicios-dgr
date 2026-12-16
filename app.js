@@ -1734,6 +1734,7 @@
 
   function bloquearHon(msg) {
     hon.pin = null; hon.datos = null; hon.msgPin = msg || ''; hon.buscar = ''; hon.indice = null; hon.elegido = null;
+    if (typeof actualizarAlertasSeg === 'function' && seg) actualizarAlertasSeg();
     // Los estudios de Claude que usaron HONORARIOS también se cierran (se vuelven a ver con el PIN)
     function conHon(est) { return !!(est && est.opciones && est.opciones.honorarios); }
     if (estudioEnCurso) { estudioEnCurso.pin = null; if (conHon(estudioEnCurso.est)) estudioEnCurso = null; }
@@ -1848,6 +1849,7 @@
       d.formularios = d.formularios || [];
       ((hon.datos && hon.datos.formularios) || []).forEach(function (x) { if (!d.formularios.some(function (y) { return y.job === x.job; })) d.formularios.push(x); });
       hon.datos = d;
+      actualizarAlertasSeg();   // la lista de honorarios de Seguimientos se mira contra HONORARIOS
       actualizarBtnHon();
       var volvio = estado.vista === 'honorarios' && volverDeHonorarios();   // vino del estudio de Claude: vuelve ahí
       if (!volvio && estado.vista === 'honorarios' && !(silencioso && honEditando())) pintarHonorarios();
@@ -3687,8 +3689,25 @@
     if (seg.filas !== estado.filas) { seg.filas = estado.filas; seg.mapa = {}; estado.filas.forEach(function (f) { seg.mapa[f.e] = f; }); }
     return seg.mapa[e] || null;
   }
-  /** Estado y último movimiento del MAESTRO (sin los datos del MAESTRO todavía cargados no se avisa nada). */
-  function filaSeg(e) {
+  /** La fila de HONORARIOS de un expediente (solo con Honorarios desbloqueado). */
+  function itemHon(e) {
+    if (!hon.datos) return null;
+    var k = Buscador.exptesDe(e)[0], ix = filasHon(hon.datos);
+    return ix.items.filter(function (x) { return Buscador.exptesDe(x.e)[0] === k; })[0] || null;
+  }
+  function esListaHon(id) { return Seguimientos.esDeHonorarios(Seguimientos.lista(datosSeg(), id)); }
+  /**
+   * Estado y último movimiento del MAESTRO (sin los datos del MAESTRO todavía cargados no se avisa nada).
+   * En la lista de honorarios: de la planilla HONORARIOS (PENDIENTE/COBRADO y la última línea del TRAMITE PENDIENTE);
+   * con Honorarios bloqueado no se avisa nada (los datos de honorarios solo se ven con el PIN).
+   */
+  function filaSeg(e, s) {
+    if (s && esListaHon(s.lista)) {
+      if (!hon.datos) return {};
+      var x = itemHon(e);
+      if (!x) return { noEsta: true, fuente: 'HONORARIOS' };
+      return { fuente: 'HONORARIOS', g: x.soloFila ? '' : (x.pago || x.color === '#ffff00' ? 'COBRADO' : 'PENDIENTE'), ultMov: x.ult ? x.ult.fecha : '' };
+    }
     if (!estado.filas.length) return {};
     var f = filaDeExpte(e);
     return f ? { g: f.g || '', ultMov: ultimoMovIso(f) } : null;
@@ -3745,12 +3764,13 @@
   }
 
   function marcarSeg(s, accion) {
-    var f = filaSeg(s.e) || {};
+    var f = filaSeg(s.e, s) || {};
     return cambiarSeg({ a: 'segMarcar', id: s.id, accion: accion, fecha: hoyInput(), estadoRev: f.g || '', movRev: f.ultMov || '' },
                       (accion === 'QUITAR' ? 'Quitar del seguimiento: ' : 'Revisado: ') + (s.d || s.e));
   }
 
   function tarjetaSeguido(x, hoy) {
+    if (esListaHon(x.s.lista)) return tarjetaSeguidoHon(x, hoy);
     var s = x.s, f = estado.filas.length ? filaDeExpte(s.e) : null, ult = f ? Buscador.ultimaLinea(f.f) : null;
     var toca = x.alertas.some(function (a) { return a.tipo === 'REVISAR'; });   // el atraso ya se lee en la línea de la revisión
     return h('div', { class: 'item-agenda nivel-' + (toca ? 'vencido' : x.alertas.length ? 'cerca' : 'normal') },
@@ -3768,12 +3788,36 @@
         h('button', { class: 'btn', type: 'button', onclick: function () { if (confirm('¿Quitar ' + (s.d || s.e) + ' de esta lista?')) marcarSeg(s, 'QUITAR'); } }, 'Quitar')));
   }
 
+  /** Tarjeta de la lista de honorarios: datos de la planilla HONORARIOS (con el PIN puesto). */
+  function tarjetaSeguidoHon(x, hoy) {
+    var s = x.s, it = itemHon(s.e), fh = filaSeg(s.e, s) || {};
+    var toca = x.alertas.some(function (a) { return a.tipo === 'REVISAR'; });
+    var infoHon = !hon.datos
+      ? h('div', { class: 'seg-ultimo' }, '🔒 Para ver el último trámite de HONORARIOS, ', h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); cambiarVista('honorarios'); }, text: 'poné el PIN de Honorarios' }), '.')
+      : it && it.ult ? h('div', { class: 'seg-ultimo', text: 'Último en HONORARIOS: ' + fechaIsoCorta(it.ult.fecha) + ' · ' + it.ult.texto })
+      : it ? h('div', { class: 'seg-ultimo', text: 'Sin líneas con fecha en el TRAMITE PENDIENTE' }) : null;
+    return h('div', { class: 'item-agenda nivel-' + (toca ? 'vencido' : x.alertas.length ? 'cerca' : 'normal') },
+      h('div', { class: 'agenda-chips' },
+        fh.g ? h('span', { class: 'chip-tipo' + (fh.g === 'PENDIENTE' ? ' cancela' : ''), text: fh.g }) : null,
+        it && it.monto ? h('span', { class: 'chip-tipo', text: importe(it.monto) }) : null,
+        x.alertas.filter(function (a) { return a.tipo !== 'REVISAR'; }).map(function (a) { return h('span', { class: 'chip-alerta' + (a.grave ? ' grave' : ''), text: a.texto }); })),
+      h('div', { class: 'agenda-titulo', text: s.d || (it && it.d) || 'Expte. ' + s.e }),
+      h('div', { class: 'agenda-cuando', text: Seguimientos.textoRevision(s, hoy) + (s.ultRevision ? ' · última: ' + Agenda.dmy(s.ultRevision) : '') }),
+      h('button', { class: 'agenda-expte', type: 'button', onclick: function () { abrirEnHonorarios(s.e); } }, 'Expte. ' + s.e + ' · ver en Honorarios ›'),
+      infoHon,
+      s.nota ? h('div', { class: 'ayuda chica agenda-notas', text: s.nota }) : null,
+      h('div', { class: 'botones-hon' },
+        h('button', { class: 'btn primario', type: 'button', onclick: function () { marcarSeg(s, 'REVISADO'); } }, 'Revisado'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { nuevoSeguido(s); } }, 'Editar'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { if (confirm('¿Quitar ' + (s.d || s.e) + ' de esta lista?')) marcarSeg(s, 'QUITAR'); } }, 'Quitar')));
+  }
+
   function formSeguido() {
     var f = seg.form, ls = Seguimientos.activas(datosSeg()), error = h('p', { class: 'error', hidden: true });
     var campo = function (etiqueta, nodo) { return h('div', { class: 'campo-rh' }, h('label', { class: 'etiqueta', text: etiqueta }), nodo); };
     var lista = h('select', { class: 'campo-form' }, ls.map(function (l) { return h('option', { value: l.id, text: l.nombre + ' (cada ' + l.dias + ' días)', selected: l.id === f.lista }); }));
     if (!f.lista && ls[0]) f.lista = ls[0].id;
-    lista.addEventListener('change', function () { f.lista = lista.value; });
+    lista.addEventListener('change', function () { f.lista = lista.value; if (!f.id && !f.e) pintarJuicio(); });
     var revisar = h('input', { class: 'campo-form', type: 'date', value: f.revisar || '' });
     revisar.addEventListener('input', function () { f.revisar = revisar.value; });
     var nota = h('textarea', { class: 'campo-form', rows: '2', maxlength: '1000', placeholder: 'Ej.: esperar el informe del banco' }, f.nota || '');
@@ -3788,12 +3832,22 @@
           f.id ? null : h('button', { class: 'btn', type: 'button', onclick: function () { f.e = ''; f.d = ''; pintarJuicio(); } }, 'Cambiar')));
         return;
       }
-      var res = h('div', { class: 'man-lista' });
-      var inp = h('input', { class: 'campo-form', type: 'search', autocomplete: 'off', placeholder: 'Expediente o deudor', 'aria-label': 'Juicio' });
+      var res = h('div', { class: 'man-lista' }), enHon = esListaHon(f.lista);
+      // En la lista de honorarios se busca en la planilla HONORARIOS (Carlos, 16/12/2026); sin el PIN, en el MAESTRO.
+      var inp = h('input', { class: 'campo-form', type: 'search', autocomplete: 'off', placeholder: enHon && hon.datos ? 'Buscar en HONORARIOS: expediente, deudor o CUIT' : 'Expediente o deudor', 'aria-label': 'Juicio' });
       inp.addEventListener('input', function () {
         res.textContent = '';
         var t = inp.value.trim();
         if (!t) return;
+        if (enHon && hon.datos) {
+          var xs = buscarHon(hon.datos, t).slice(0, 6);
+          if (!xs.length) res.appendChild(h('p', { class: 'ayuda chica', text: 'No está en la planilla HONORARIOS.' }));
+          xs.forEach(function (x) {
+            res.appendChild(h('button', { class: 'man-item', type: 'button', onclick: function () { f.e = x.e; f.d = x.d; pintarJuicio(); } },
+              h('b', { text: x.d || 'Fila ' + x.r }), h('span', { text: 'Expte. ' + x.e + (x.monto ? ' · ' + importe(x.monto) : '') + (x.pago ? ' · COBRADO' : '') })));
+          });
+          return;
+        }
         Buscador.buscar(estado.indice, t, 5).forEach(function (r) {
           var x = estado.filas[r.i];
           res.appendChild(h('button', { class: 'man-item', type: 'button', onclick: function () { f.e = x.e; f.d = x.d; pintarJuicio(); } },
@@ -3801,6 +3855,8 @@
         });
       });
       cajaJuicio.appendChild(inp);
+      if (enHon && !hon.datos) cajaJuicio.appendChild(h('p', { class: 'ayuda chica' }, '🔒 Para buscar en la planilla HONORARIOS, ',
+        h('a', { href: '#', onclick: function (ev) { ev.preventDefault(); cambiarVista('honorarios'); }, text: 'poné el PIN de Honorarios' }), ' y volvé. Mientras tanto busca en el MAESTRO.'));
       cajaJuicio.appendChild(res);
     };
     pintarJuicio();
@@ -3815,7 +3871,7 @@
       ev.preventDefault();
       var v = Seguimientos.validarSeguido(f);
       if (!v.ok) { error.textContent = v.error; error.hidden = false; return; }
-      var fm = filaSeg(f.e) || {}, item = Object.assign({}, v.item, { id: f.id || idSeg() });
+      var fm = filaSeg(f.e, { lista: f.lista }) || {}, item = Object.assign({}, v.item, { id: f.id || idSeg() });
       guardarBtn.disabled = true;
       cambiarSeg({ a: 'segGuardar', item: item, nuevo: !f.id, creado: hoyInput(), estadoRev: fm.g || '', movRev: fm.ultMov || '' },
                  (f.id ? 'Editar seguimiento: ' : 'Seguir: ') + (f.d || f.e)).then(function (ok) {

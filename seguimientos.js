@@ -133,8 +133,13 @@ var Seguimientos = (function () {
     return mal('Acción desconocida');
   }
 
+  /** La lista de honorarios se mira contra la planilla HONORARIOS, no contra el MAESTRO (Carlos, 16/12/2026). */
+  function esDeHonorarios(l) { return !!l && (l.id === 'honorarios' || /HONORARIO/i.test(l.nombre || '')); }
+  var ESTADOS_HON = ['PENDIENTE', 'COBRADO'];
+
   /**
-   * Avisos de un juicio seguido. fila = { g: estado del MAESTRO, ultMov: 'AAAA-MM-DD' } o null si no está en el MAESTRO.
+   * Avisos de un juicio seguido. fila = { g: estado, ultMov: 'AAAA-MM-DD', fuente: 'MAESTRO' | 'HONORARIOS' } o null si no está
+   * en el MAESTRO ({ noEsta: true, fuente: 'HONORARIOS' } si no está en la planilla HONORARIOS). {} = todavía sin datos: solo la revisión.
    * grave = va al contador de la pestaña.
    */
   function alertas(s, fila, hoy) {
@@ -143,10 +148,13 @@ var Seguimientos = (function () {
       var atraso = A.diasEntre(s.revisar, hoy);
       r.push({ tipo: 'REVISAR', grave: true, texto: atraso ? 'Revisión atrasada ' + dias(atraso) : 'Toca revisar hoy' });
     }
-    if (!fila) { r.push({ tipo: 'NO_ESTA', grave: false, texto: 'No aparece en el MAESTRO' }); return r; }
-    if (s.estadoRev && fila.g && fila.g !== s.estadoRev) r.push({ tipo: 'ESTADO', grave: true, texto: 'Cambió el estado: ' + s.estadoRev + ' → ' + fila.g });
-    if (fila.ultMov && s.movRev && fila.ultMov > s.movRev) r.push({ tipo: 'MOVIMIENTO', grave: false, texto: 'Movimiento nuevo en el MAESTRO (' + A.dmy(fila.ultMov) + ')' });
-    else if (fila.ultMov && fila.g !== 'CANCELADO TOTAL') {
+    var hon = !!fila && fila.fuente === 'HONORARIOS', donde = hon ? 'HONORARIOS' : 'el MAESTRO';
+    if (!fila || fila.noEsta) { r.push({ tipo: 'NO_ESTA', grave: false, texto: hon ? 'No aparece en la planilla HONORARIOS' : 'No aparece en el MAESTRO' }); return r; }
+    // (en honorarios solo se compara PENDIENTE/COBRADO: los revisados antes guardaban el estado del MAESTRO)
+    var comparable = !hon || ESTADOS_HON.indexOf(s.estadoRev) >= 0;
+    if (s.estadoRev && fila.g && comparable && fila.g !== s.estadoRev) r.push({ tipo: 'ESTADO', grave: true, texto: 'Cambió el estado: ' + s.estadoRev + ' → ' + fila.g });
+    if (fila.ultMov && s.movRev && fila.ultMov > s.movRev) r.push({ tipo: 'MOVIMIENTO', grave: false, texto: 'Movimiento nuevo en ' + donde + ' (' + A.dmy(fila.ultMov) + ')' });
+    else if (fila.ultMov && fila.g !== 'CANCELADO TOTAL' && fila.g !== 'COBRADO') {
       var quieto = A.diasEntre(fila.ultMov, hoy);
       if (quieto >= DIAS_SIN_MOVIMIENTO) r.push({ tipo: 'SIN_MOV', grave: false, texto: 'Sin movimiento hace ' + dias(quieto) });
     }
@@ -165,7 +173,7 @@ var Seguimientos = (function () {
   /** Los de una lista, con sus avisos: primero lo grave, después lo que tiene novedades, después por fecha de revisión. */
   function deLista(datos, listaId, filaDe, hoy) {
     return activos(datos).filter(function (s) { return s.lista === listaId; }).map(function (s) {
-      var al = alertas(s, filaDe(s.e), hoy);
+      var al = alertas(s, filaDe(s.e, s), hoy);
       return { s: s, alertas: al, graves: al.filter(function (a) { return a.grave; }).length };
     }).sort(function (a, b) {
       return (b.graves - a.graves) || (b.alertas.length - a.alertas.length) || (a.s.revisar < b.s.revisar ? -1 : a.s.revisar > b.s.revisar ? 1 : 0);
@@ -211,7 +219,7 @@ var Seguimientos = (function () {
 
   return {
     LISTAS_INICIALES: LISTAS_INICIALES, DIAS_SIN_MOVIMIENTO: DIAS_SIN_MOVIMIENTO,
-    inicial: inicial, activas: activas, activos: activos, lista: lista, paraApp: paraApp, fechaHecho: fechaHecho,
+    esDeHonorarios: esDeHonorarios, inicial: inicial, activas: activas, activos: activos, lista: lista, paraApp: paraApp, fechaHecho: fechaHecho,
     validarLista: validarLista, validarSeguido: validarSeguido, aplicar: aplicar,
     alertas: alertas, textoRevision: textoRevision, deLista: deLista, resumenLista: resumenLista, contarGraves: contarGraves, resumenMail: resumenMail
   };
